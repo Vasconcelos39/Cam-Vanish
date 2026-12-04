@@ -1,0 +1,143 @@
+import math
+
+import numpy as np
+import pytest
+
+from camvanish.compose import blend, fit_background
+from camvanish.controller import Controller
+from camvanish.effects import EFFECTS
+from camvanish.gesture import GestureTrigger, is_v_sign
+from camvanish.state import Phase, VanishState
+
+
+# ---------- compose ----------
+def test_blend_extremes_and_half():
+    f = np.full((2, 2, 3), 200, np.uint8); b = np.zeros_like(f)
+    assert np.array_equal(blend(f, b, np.zeros((2, 2), np.float32)), f)
+    assert np.array_equal(blend(f, b, np.ones((2, 2), np.float32)), b)
+    assert abs(int(blend(f, b, np.full((2, 2), 0.5, np.float32))[0, 0, 0]) - 100) <= 1
+
+
+def test_fit_background_resizes_to_frame_shape():
+    assert fit_background(np.zeros((480, 640, 3), np.uint8), (720, 1280)).shape == (720, 1280, 3)
+
+
+# ---------- state ----------
+def test_vanish_then_hidden_then_return():
+    s = VanishState(2.0)
+    assert s.update(0.0) == (Phase.VISIBLE, 0.0)
+    s.toggle(10.0)
+    ph, t = s.update(11.0); assert ph is Phase.VANISHING and t == pytest.approx(0.5)
+    assert s.update(12.5) == (Phase.HIDDEN, 1.0)
+    s.toggle(13.0)
+    ph, t = s.update(14.0); assert ph is Phase.RETURNING and t == pytest.approx(0.5)
+    assert s.update(16.0) == (Phase.VISIBLE, 0.0)
+
+
+def test_toggle_ignored_mid_transition():
+    s = VanishState(2.0); s.toggle(0.0); s.toggle(0.5)
+    assert s.update(1.0)[0] is Phase.VANISHING
+
+
+def test_reset_mid_vanish_returns_from_current_t():
+    s = VanishState(2.0); s.toggle(0.0); s.reset(1.0)
+    ph, t = s.update(1.0); assert ph is Phase.RETURNING and t == pytest.approx(0.5)
+
+
+# ---------- effects ----------
+@pytest.mark.parametrize("name", list(EFFECTS))
+def test_effect_t0_untouched_t1_background(name, scene):
+    frame, mask, bg = scene
+    render = EFFECTS[name][0]
+    assert np.array_equal(render(frame, mask, bg, 0.0), frame)
+    out = render(frame, mask, bg, 1.0)
+    assert np.array_equal(out[mask == 1], bg[mask == 1])
+    assert np.array_equal(out[mask == 0], frame[mask == 0])
+
+
+def test_vanish_outside_mask_never_changes(scene):
+    frame, mask, bg = scene
+    for t in (0.3, 0.7):
+        out = EFFECTS["vanish"][0](frame, mask, bg, t)
+        assert np.array_equal(out[mask == 0], frame[mask == 0])
+
+
+def test_vanish_bottom_goes_first(scene):
+    frame, mask, bg = scene
+    out = EFFECTS["vanish"][0](frame, mask, bg, 0.35)
+    changed = np.any(out != frame, axis=2) & (mask == 1)
+    rows = np.where(mask.any(axis=1))[0]; mid = rows[len(rows) // 2]
+    assert changed[mid:].mean() > changed[:mid].mean()
+
+
+def test_particles_fragments_fly_right_midway(scene):
+    frame, mask, bg = scene
+    out = EFFECTS["particles"][0](frame, mask, bg, 0.5)
+    right = np.zeros_like(mask, bool); right[:, np.where(mask.any(0))[0].max() + 2:] = True
+    assert np.any(out[right] != frame[right])
+
+
+# ---------- gesture ----------
+def make_hand(index, middle, ring, pinky, spread=True, angle=0.0):
+    wrist = (0.5, 0.8)
+    pts = [wrist] + [None] * 20
+    bases = {1: -0.12, 5: -0.06, 9: -0.02, 13: 0.03, 17: 0.07}
+    tilt = {5: -0.4 if spread else 0.0, 9: 0.4 if spread else 0.0, 13: 0.0, 17: 0.0, 1: -0.8}
+    flags = {1: 0, 5: index, 9: middle, 13: ring, 17: pinky}
+    for mcp, up in flags.items():
+        x, y = wrist[0] + bases[mcp], wrist[1] - 0.15
+        dx, dy = math.sin(tilt[mcp]), -math.cos(tilt[mcp])
+        pts[mcp] = (x, y)
+        if up:
+            seg = [(x + dx * 0.06 * k, y + dy * 0.06 * k) for k in (1, 2, 3)]
+        else:  # dobrado: dedo volta em direção ao pulso
+            seg = [(x + dx * 0.04, y + dy * 0.04), (x + dx * 0.02, y + 0.03), (x, y + 0.06)]
+        pts[mcp + 1:mcp + 4] = seg
+    c, s = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+    return [(wrist[0] + (px - wrist[0]) * c - (py - wrist[1]) * s,
+             wrist[1] + (px - wrist[0]) * s + (py - wrist[1]) * c) for px, py in pts]
+
+
+def test_v_sign_variants():
+    assert is_v_sign(make_hand(1, 1, 0, 0))
+    assert is_v_sign(make_hand(1, 1, 0, 0, angle=40))
+    assert not is_v_sign(make_hand(1, 1, 1, 1))
+    assert not is_v_sign(make_hand(0, 0, 0, 0))
+    assert not is_v_sign(make_hand(1, 1, 0, 0, spread=False))
+    assert not is_v_sign(make_hand(1, 1, 0, 0)[:10])
+
+
+def test_trigger_needs_hold_and_fires_once():
+    g = GestureTrigger(hold_frames=3, cooldown=1.0); v = [make_hand(1, 1, 0, 0)]
+    assert [g.feed(v, i * 0.03) for i in range(6)] == [False, False, True, False, False, False]
+
+
+def test_trigger_any_hand_and_rearm():
+    g = GestureTrigger(hold_frames=1, cooldown=1.0); v = [make_hand(1, 1, 0, 0)]
+    assert g.feed([], 0.0) is False
+    assert g.feed([make_hand(0, 0, 0, 0)] + v, 0.1) is True
+    g.feed([], 0.5)
+    assert g.feed(v, 0.6) is False  # cooldown
+    g.feed([], 1.2)
+    assert g.feed(v, 1.3) is True
+
+
+# ---------- controller ----------
+def test_controller_refuses_without_background():
+    c = Controller(); assert c.trigger(0.0) is False and c.phase(0.1) is Phase.VISIBLE
+
+
+def test_controller_full_cycle_and_bg_fit(scene):
+    frame, mask, bg = scene
+    c = Controller("vanish"); c.set_background(bg[:30, :40])
+    assert c.trigger(0.0)
+    out = c.render(frame, mask, 10.0)
+    assert out.shape == frame.shape and np.all(out[mask == 1] == 30)
+
+
+def test_controller_effect_cycle_blocked_while_hidden(scene):
+    c = Controller("vanish")
+    assert c.next_effect() == "particles" and c.state.duration == 2.0
+    assert c.next_effect() == "vanish"
+    c.set_background(scene[2]); c.trigger(0.0); c.phase(10.0)
+    assert c.next_effect() == "vanish"
