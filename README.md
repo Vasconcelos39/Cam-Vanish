@@ -1,0 +1,63 @@
+# Cam Vanish
+
+Suma da webcam fazendo **V** com os dedos. O vídeo sai numa câmera virtual,
+então funciona no Discord, Zoom, Meet e no que mais aceitar webcam.
+
+Tudo roda no teu PC: nada é gravado nem enviado pra lugar nenhum.
+
+Inspirado na *ideia* do [VanishCam](https://github.com/Nicovic17/vanish_webcam).
+O código daqui foi escrito do zero e é livre (MIT).
+
+## Efeitos
+
+| Efeito | O que acontece |
+|---|---|
+| **Vanish** | Você se dissolve de baixo pra cima com um brilho na borda (~3,5 s) |
+| **Partículas** | Você quebra em fragmentos coloridos que voam pra direita (~2 s) |
+
+Naruto, Goku e Itachi vêm nas próximas fases.
+
+## Precisa de
+
+- Windows com webcam
+- [Python 3.13](https://www.python.org/downloads/)
+- [OBS Studio](https://obsproject.com/) instalado. É dele a "OBS Virtual Camera". O OBS não precisa estar aberto.
+
+## Como usar
+
+Dê dois cliques no `rodar.bat`. Na primeira vez ele instala tudo e baixa os modelos de IA (~8 MB).
+
+1. Quando aparecer a contagem **3, 2, 1**, saia da frente da câmera. O app fotografa o fundo vazio.
+2. Volte e faça **V** com o indicador e o médio afastados, segurando por meio segundo. Você some.
+3. Faça **V** de novo (ou aperte **R**) pra voltar.
+4. No Discord/Zoom, escolha a câmera **OBS Virtual Camera**.
+
+| Tecla | Ação |
+|---|---|
+| `ESPAÇO` | Capturar o fundo de novo (se você mudou algo de lugar ou a luz mudou) |
+| `V` | Sumir/voltar sem gesto |
+| `R` | Reaparecer |
+| `M` | Trocar efeito |
+| `F` | Tela cheia no preview |
+| `Q` / `ESC` | Sair |
+
+Opções: `rodar.bat --camera 1` (outra webcam), `--mode particles`,
+`--width 1280 --height 720 --fps 30`, `--no-virtual` (só o preview).
+
+**Dica:** o efeito fica melhor com a câmera parada e luz constante. Se a câmera
+se mexer, aperte ESPAÇO pra capturar o fundo de novo.
+
+## Desenvolvimento
+
+```
+.venv\Scripts\python -m pytest
+```
+
+Cada efeito fica em `camvanish/effects/` e é uma função
+`render(frame, mascara, fundo, t)`, em que `t` vai de 0 (você inteiro) a 1
+(sumido). Pra criar um efeito novo, escreva a função e registre em
+`camvanish/effects/__init__.py`.
+
+## Licença
+
+MIT

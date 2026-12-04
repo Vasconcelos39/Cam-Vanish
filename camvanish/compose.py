@@ -10,5 +10,5 @@ def fit_background(background, shape):
 
 
 def blend(frame, background, alpha):
-    a = alpha[..., None]
-    return (frame * (1 - a) + background * a + 0.5).astype(np.uint8)
+    alpha = np.ascontiguousarray(alpha, np.float32)
+    return cv2.blendLinear(background, frame, alpha, 1 - alpha)

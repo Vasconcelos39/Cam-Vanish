@@ -6,7 +6,7 @@ import numpy as np
 from ..compose import blend, fit_background
 
 DURATION = 3.5
-_GLOW = np.array([255, 230, 120], np.float32)  # ciano (BGR)
+_GLOW = (204, 184, 96, 0)  # brilho ciano somado na borda (BGR)
 
 
 @lru_cache(maxsize=4)
@@ -26,7 +26,7 @@ def render(frame, mask, background, t):
     h, w = mask.shape
     hidden = np.clip((t * 1.15 - _field(h, w)) / 0.08, 0, 1)
     out = blend(frame, fit_background(background, (h, w)), mask * hidden)
-    edge = mask * (hidden > 0) * (hidden < 1)
-    if t < 1 and edge.any():
-        out = np.clip(out + edge[..., None] * _GLOW * 0.8, 0, 255).astype(np.uint8)
+    if t < 1:
+        edge = ((mask > 0.5) & (hidden > 0) & (hidden < 1)).astype(np.uint8)
+        cv2.add(out, _GLOW, dst=out, mask=edge)
     return out
