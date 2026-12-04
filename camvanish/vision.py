@@ -33,16 +33,24 @@ def _mp_image(frame_bgr):
 
 
 class MaskSmoother:
-    def __init__(self, alpha=0.6):
-        self.alpha = alpha
+    """Confiança da IA → máscara sólida, um pouco maior que a pessoa, com beirada suave."""
+
+    def __init__(self, alpha=0.6, grow=0.015, feather=0.01):
+        self.alpha, self.grow, self.feather = alpha, grow, feather  # grow/feather = fração da largura
         self._prev = None
 
     def smooth(self, raw):
-        m = cv2.GaussianBlur(raw.astype(np.float32, copy=False), (7, 7), 0)
+        m = raw.astype(np.float32, copy=False)
         if self._prev is not None and self._prev.shape == m.shape:
             m = cv2.addWeighted(m, self.alpha, self._prev, 1 - self.alpha, 0)
         self._prev = m
-        return m  # média de valores em [0,1] continua em [0,1]
+        # confiança 0,35–0,55 vira 0→1: dentro do corpo fica 1 sólido (sem fantasma transparente)
+        solid = np.clip((m - 0.35) / 0.2, 0, 1)
+        w = m.shape[1]
+        g = max(1, int(w * self.grow)) * 2 + 1
+        solid = cv2.dilate(solid, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (g, g)))  # cobre a borda e o atraso
+        f = max(1, int(w * self.feather)) * 2 + 1
+        return cv2.GaussianBlur(solid, (f, f), 0)
 
 
 class Segmenter:

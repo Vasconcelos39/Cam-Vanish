@@ -54,6 +54,14 @@ def test_smoother_range_and_shape_reset():
     assert s.smooth(np.zeros((5, 5), np.float32)).shape == (5, 5)
 
 
+def test_smoother_makes_weak_body_solid_and_covers_edge():
+    raw = np.zeros((100, 200), np.float32); raw[30:70, 80:120] = 0.6  # IA "meio confiante"
+    m = MaskSmoother().smooth(raw)
+    assert m[50, 100] > 0.99            # dentro: sólido, sem fantasma
+    assert m[50, 121] > 0.9             # logo fora da borda: coberto
+    assert m[5, 5] < 0.01               # longe: intacto
+
+
 def test_ensure_models_skips_existing(tmp_path, monkeypatch):
     for n in MODELS:
         (tmp_path / n).write_bytes(b"x")
