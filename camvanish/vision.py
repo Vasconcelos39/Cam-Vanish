@@ -38,11 +38,11 @@ class MaskSmoother:
         self._prev = None
 
     def smooth(self, raw):
-        m = cv2.GaussianBlur(raw.astype(np.float32), (7, 7), 0)
+        m = cv2.GaussianBlur(raw.astype(np.float32, copy=False), (7, 7), 0)
         if self._prev is not None and self._prev.shape == m.shape:
-            m = self.alpha * m + (1 - self.alpha) * self._prev
+            m = cv2.addWeighted(m, self.alpha, self._prev, 1 - self.alpha, 0)
         self._prev = m
-        return np.clip(m, 0, 1)
+        return m  # média de valores em [0,1] continua em [0,1]
 
 
 class Segmenter:

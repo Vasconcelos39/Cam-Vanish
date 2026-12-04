@@ -8,12 +8,13 @@ import numpy as np
 from .controller import Controller
 from .effects import ORDER
 from .gesture import GestureTrigger
-from .output import CameraError, VirtualOutput, open_camera
+from .output import CameraError, ThreadedCamera, VirtualOutput, open_camera
 from .vision import HandDetector, MaskSmoother, Segmenter, ensure_models
 
 WINDOW = "Cam Vanish"
 COUNTDOWN = 3.0
 BG_FRAMES = 10
+ANALYSIS_W = 640
 NAMES = {"vanish": "Vanish", "particles": "Particulas"}  # putText não desenha acento
 
 
@@ -39,7 +40,7 @@ def _text(img, text, big=False):
 def main(argv=None):
     args = parse_args(argv)
     try:
-        cap = open_camera(args.camera, args.width, args.height, args.fps)
+        cap = ThreadedCamera(open_camera(args.camera, args.width, args.height, args.fps))
     except CameraError as e:
         print(e)
         return 1
@@ -77,7 +78,9 @@ def main(argv=None):
 
             now = time.monotonic()
             last_ts = ts = max(int(now * 1000), last_ts + 1)
-            mask = smoother.smooth(seg.mask(frame, ts))
+            # IA roda numa cópia pequena (o modelo reduz pra 256 px por dentro de qualquer jeito)
+            small = cv2.resize(frame, (ANALYSIS_W, ANALYSIS_W * frame.shape[0] // frame.shape[1]))
+            mask = cv2.resize(smoother.smooth(seg.mask(small, ts)), (frame.shape[1], frame.shape[0]))
             capturing = countdown_end is not None
 
             if capturing and now >= countdown_end:
@@ -86,7 +89,7 @@ def main(argv=None):
                     ctrl.set_background((sum(grabbed) / len(grabbed)).astype(np.uint8))
                     grabbed, countdown_end = [], None
                     say("Fundo capturado! Faca V com os dedos")
-            elif not capturing and gesture.feed(hands.hands(frame, ts), now):
+            elif not capturing and gesture.feed(hands.hands(small, ts), now):
                 trigger(now)
 
             out = ctrl.render(frame, mask, now)
@@ -94,7 +97,7 @@ def main(argv=None):
                 vcam.send(out)
 
             preview = out.copy()
-            if capturing and now < countdown_end:
+            if countdown_end is not None and now < countdown_end:
                 _text(preview, str(int(countdown_end - now) + 1), big=True)
             if now < msg_end:
                 _text(preview, msg)
