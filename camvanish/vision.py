@@ -1,0 +1,74 @@
+import urllib.request
+from pathlib import Path
+
+import cv2
+import mediapipe as mp
+import numpy as np
+from mediapipe.tasks.python import BaseOptions, vision
+
+_BASE = "https://storage.googleapis.com/mediapipe-models/"
+MODELS = {
+    "selfie_segmenter.tflite": _BASE + "image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite",
+    "hand_landmarker.task": _BASE + "hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task",
+}
+
+
+def ensure_models(folder):
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    paths = {}
+    for name, url in MODELS.items():
+        path = folder / name
+        if not path.exists():
+            print(f"Baixando modelo {name}...")
+            part = path.with_suffix(path.suffix + ".part")
+            urllib.request.urlretrieve(url, part)
+            part.replace(path)
+        paths[name] = path
+    return paths
+
+
+def _mp_image(frame_bgr):
+    return mp.Image(image_format=mp.ImageFormat.SRGB, data=cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB))
+
+
+class MaskSmoother:
+    def __init__(self, alpha=0.6):
+        self.alpha = alpha
+        self._prev = None
+
+    def smooth(self, raw):
+        m = cv2.GaussianBlur(raw.astype(np.float32), (7, 7), 0)
+        if self._prev is not None and self._prev.shape == m.shape:
+            m = self.alpha * m + (1 - self.alpha) * self._prev
+        self._prev = m
+        return np.clip(m, 0, 1)
+
+
+class Segmenter:
+    def __init__(self, model):
+        self._seg = vision.ImageSegmenter.create_from_options(vision.ImageSegmenterOptions(
+            base_options=BaseOptions(model_asset_path=str(model)),
+            running_mode=vision.RunningMode.VIDEO,
+            output_confidence_masks=True, output_category_mask=False))
+
+    def mask(self, frame_bgr, ts_ms):
+        masks = self._seg.segment_for_video(_mp_image(frame_bgr), ts_ms).confidence_masks
+        return masks[-1].numpy_view().astype(np.float32).reshape(frame_bgr.shape[:2])  # último canal = pessoa
+
+    def close(self):
+        self._seg.close()
+
+
+class HandDetector:
+    def __init__(self, model, max_hands=2):
+        self._det = vision.HandLandmarker.create_from_options(vision.HandLandmarkerOptions(
+            base_options=BaseOptions(model_asset_path=str(model)),
+            running_mode=vision.RunningMode.VIDEO, num_hands=max_hands))
+
+    def hands(self, frame_bgr, ts_ms):
+        res = self._det.detect_for_video(_mp_image(frame_bgr), ts_ms)
+        return [[(p.x, p.y) for p in hand] for hand in res.hand_landmarks]
+
+    def close(self):
+        self._det.close()

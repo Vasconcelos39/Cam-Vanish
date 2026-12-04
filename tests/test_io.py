@@ -1,0 +1,71 @@
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+import camvanish.app as app
+from camvanish.output import CameraError, VirtualOutput, open_camera
+from camvanish.vision import MODELS, HandDetector, MaskSmoother, Segmenter, ensure_models
+
+
+def test_virtual_output_falls_back_when_obs_missing(capsys):
+    def boom(**kw):
+        raise RuntimeError("OBS não instalado")
+    out = VirtualOutput(64, 48, 30, factory=boom)
+    assert out.active is False
+    out.send(np.zeros((48, 64, 3), np.uint8))
+    assert "indisponível" in capsys.readouterr().out
+
+
+def test_virtual_output_sends_rgb_resized():
+    sent = []
+
+    class Fake:
+        def __init__(self, **kw): self.device = "fake"
+        def send(self, f): sent.append(f)
+    out = VirtualOutput(64, 48, 30, factory=Fake)
+    frame = np.zeros((96, 128, 3), np.uint8); frame[..., 0] = 255  # azul em BGR
+    out.send(frame)
+    assert sent[0].shape == (48, 64, 3) and sent[0][0, 0, 2] == 255
+
+
+def test_open_camera_bad_index_raises():
+    with pytest.raises(CameraError):
+        open_camera(97, 640, 480, 30)
+
+
+def test_main_returns_1_on_camera_error(monkeypatch, capsys):
+    def fail(*a):
+        raise CameraError("sem webcam")
+    monkeypatch.setattr(app, "open_camera", fail)
+    assert app.main(["--no-virtual"]) == 1 and "sem webcam" in capsys.readouterr().out
+
+
+def test_parse_args_defaults():
+    a = app.parse_args([])
+    assert (a.camera, a.width, a.height, a.fps, a.mode, a.no_virtual) == (0, 1280, 720, 30, "vanish", False)
+
+
+def test_smoother_range_and_shape_reset():
+    s = MaskSmoother(alpha=0.5)
+    for _ in range(10):
+        out = s.smooth(np.ones((20, 20), np.float32))
+    assert out.dtype == np.float32 and out.max() <= 1 and out[10, 10] > 0.99
+    assert s.smooth(np.zeros((5, 5), np.float32)).shape == (5, 5)
+
+
+def test_ensure_models_skips_existing(tmp_path, monkeypatch):
+    for n in MODELS:
+        (tmp_path / n).write_bytes(b"x")
+    monkeypatch.setattr("urllib.request.urlretrieve", lambda *a, **k: pytest.fail("baixou"))
+    assert set(ensure_models(tmp_path)) == set(MODELS)
+
+
+def test_models_run_on_blank_frame():  # baixa os modelos de verdade na 1ª vez
+    paths = ensure_models(Path(__file__).resolve().parent.parent / "models")
+    seg, hd = Segmenter(paths["selfie_segmenter.tflite"]), HandDetector(paths["hand_landmarker.task"])
+    f = np.zeros((240, 320, 3), np.uint8)
+    m = seg.mask(f, 1)
+    assert m.shape == (240, 320) and m.mean() < 0.5  # frame preto: quase nada de "pessoa"
+    assert hd.hands(f, 1) == []
+    seg.close(); hd.close()
