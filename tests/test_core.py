@@ -158,3 +158,25 @@ def test_exposure_gain_keeps_previous_when_person_covers_all():
     f = np.zeros((40, 40, 3), np.uint8)
     prev = np.array([1.2, 1.0, 0.9], np.float32)
     assert np.array_equal(exposure_gain(f, f, np.ones((40, 40), np.float32), prev), prev)
+
+
+def test_difference_covers_held_object_but_not_far_changes():
+    from camvanish.compose import expand_with_difference
+    bg = np.full((200, 400, 3), 120, np.uint8)
+    frame = bg.copy()
+    mask = np.zeros((200, 400), np.float32); mask[40:160, 100:160] = 1
+    frame[40:160, 100:160] = 200          # pessoa
+    frame[80:120, 164:184] = 30           # garrafa na mão, fora da máscara da IA
+    frame[80:120, 360:390] = 30           # mudança longe da pessoa
+    frame[10, 10] = 0                     # pixel de ruído
+    m = expand_with_difference(frame, bg, mask)
+    assert m[100, 174] > 0.9              # garrafa coberta
+    assert m[100, 375] < 0.1              # longe: intacto
+    assert m[10, 10] < 0.1                # ruído ignorado
+    assert m[100, 130] == 1               # pessoa continua coberta
+
+
+def test_dissolve_glow_gone_near_end(scene):
+    frame, mask, bg = scene
+    out = EFFECTS["vanish"][0](frame, mask, bg, 0.92)
+    assert not np.any(out[..., 0].astype(int) > np.maximum(frame[..., 0], bg[..., 0]).astype(int) + 1)

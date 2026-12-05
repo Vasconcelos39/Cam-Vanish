@@ -26,7 +26,8 @@ def render(frame, mask, background, t):
     h, w = mask.shape
     hidden = np.clip((t * 1.15 - _field(h, w)) / 0.08, 0, 1)
     out = blend(frame, fit_background(background, (h, w)), mask * hidden)
-    if t < 1:
+    glow = min(1.0, (0.9 - t) / 0.25)  # apaga no fim, quando só sobram ilhas pequenas (viravam pontinhos)
+    if glow > 0:
         edge = ((mask > 0.5) & (hidden > 0) & (hidden < 1)).astype(np.uint8)
-        cv2.add(out, _GLOW, dst=out, mask=edge)
+        cv2.add(out, tuple(c * glow for c in _GLOW), dst=out, mask=edge)
     return out
