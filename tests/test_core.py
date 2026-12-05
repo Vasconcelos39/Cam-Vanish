@@ -128,11 +128,12 @@ def test_controller_refuses_without_background():
 
 
 def test_controller_full_cycle_and_bg_fit(scene):
-    frame, mask, bg = scene
+    _, mask, bg = scene
+    frame = bg.copy(); frame[mask == 1] = 200          # cena real: só a pessoa difere do fundo
     c = Controller("vanish"); c.set_background(bg[:30, :40])
     assert c.trigger(0.0)
     out = c.render(frame, mask, 10.0)
-    assert out.shape == frame.shape and np.all(out[mask == 1] == 30)
+    assert out.shape == frame.shape and np.all(np.abs(out[mask == 1].astype(int) - 30) <= 1)
 
 
 def test_controller_effect_cycle_blocked_while_hidden(scene):
@@ -141,3 +142,19 @@ def test_controller_effect_cycle_blocked_while_hidden(scene):
     assert c.next_effect() == "vanish"
     c.set_background(scene[2]); c.trigger(0.0); c.phase(10.0)
     assert c.next_effect() == "vanish"
+
+
+def test_exposure_gain_matches_darker_background():
+    from camvanish.compose import apply_gain, exposure_gain
+    frame = np.full((80, 80, 3), (200, 150, 100), np.uint8)
+    bg = (frame * 0.7).astype(np.uint8)            # fundo capturado com outra exposição
+    mask = np.zeros((80, 80), np.float32); mask[20:60, 20:60] = 1
+    out = apply_gain(bg, exposure_gain(frame, bg, mask))
+    assert np.abs(out.astype(int) - frame).max() <= 3
+
+
+def test_exposure_gain_keeps_previous_when_person_covers_all():
+    from camvanish.compose import exposure_gain
+    f = np.zeros((40, 40, 3), np.uint8)
+    prev = np.array([1.2, 1.0, 0.9], np.float32)
+    assert np.array_equal(exposure_gain(f, f, np.ones((40, 40), np.float32), prev), prev)

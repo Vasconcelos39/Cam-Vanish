@@ -1,4 +1,4 @@
-from .compose import fit_background
+from .compose import apply_gain, exposure_gain, fit_background
 from .effects import EFFECTS, ORDER
 from .state import Phase, VanishState
 
@@ -8,6 +8,7 @@ class Controller:
         self._effect = effect
         self.state = VanishState(EFFECTS[effect][1])
         self._background = None
+        self._gain = None
 
     @property
     def effect(self):
@@ -19,6 +20,7 @@ class Controller:
 
     def set_background(self, img):
         self._background = img
+        self._gain = None
 
     def next_effect(self):
         if self.state.phase is Phase.VISIBLE:
@@ -43,4 +45,6 @@ class Controller:
         if phase is Phase.VISIBLE or not self.has_background:
             return frame
         bg = fit_background(self._background, frame.shape[:2])
+        self._gain = exposure_gain(frame, bg, mask, self._gain)
+        bg = apply_gain(bg, self._gain)
         return EFFECTS[self._effect][0](frame, mask, bg, t)
