@@ -6,7 +6,8 @@ import numpy as np
 from ..compose import blend, fit_background
 
 DURATION = 3.5
-_GLOW = (204, 184, 96, 0)  # brilho ciano somado na borda (BGR)
+_GLOW = (150, 135, 60, 0)  # brilho ciano somado na borda (BGR)
+BAND = 0.025  # largura da transição de cada pixel (fração do campo); menor = borda mais fina
 
 
 @lru_cache(maxsize=4)
@@ -24,10 +25,10 @@ def render(frame, mask, background, t):
     if t <= 0:
         return frame
     h, w = mask.shape
-    hidden = np.clip((t * 1.15 - _field(h, w)) / 0.08, 0, 1)
+    hidden = np.clip((t * (1 + BAND * 1.5) - _field(h, w)) / BAND, 0, 1)
     out = blend(frame, fit_background(background, (h, w)), mask * hidden)
     glow = min(1.0, (0.9 - t) / 0.25)  # apaga no fim, quando só sobram ilhas pequenas (viravam pontinhos)
     if glow > 0:
-        edge = ((mask > 0.5) & (hidden > 0) & (hidden < 1)).astype(np.uint8)
+        edge = ((mask > 0.5) & (hidden > 0) & (hidden < 0.6)).astype(np.uint8)  # só a frente da borda
         cv2.add(out, tuple(c * glow for c in _GLOW), dst=out, mask=edge)
     return out
