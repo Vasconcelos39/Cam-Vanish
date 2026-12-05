@@ -33,24 +33,26 @@ def _mp_image(frame_bgr):
 
 
 class MaskSmoother:
-    """Confiança da IA → máscara sólida, um pouco maior que a pessoa, com beirada suave."""
+    """Confiança da IA → máscara sólida, maior que a pessoa, com beirada suave.
 
-    def __init__(self, alpha=0.6, grow=0.015, feather=0.01):
-        self.alpha, self.grow, self.feather = alpha, grow, feather  # grow/feather = fração da largura
+    Cobrir sobrando é invisível (fundo sobre fundo); cobrir faltando mostra a pessoa. Por isso:
+    corte baixo, cresce na hora e só encolhe devagar (braço rápido não escapa).
+    """
+
+    def __init__(self, decay=0.8, grow=0.015, feather=0.01):
+        self.decay, self.grow, self.feather = decay, grow, feather  # grow/feather = fração da largura
         self._prev = None
 
     def smooth(self, raw):
-        m = raw.astype(np.float32, copy=False)
-        if self._prev is not None and self._prev.shape == m.shape:
-            m = cv2.addWeighted(m, self.alpha, self._prev, 1 - self.alpha, 0)
-        self._prev = m
-        # confiança 0,35–0,55 vira 0→1: dentro do corpo fica 1 sólido (sem fantasma transparente)
-        solid = np.clip((m - 0.35) / 0.2, 0, 1)
-        w = m.shape[1]
+        solid = np.clip((raw.astype(np.float32, copy=False) - 0.2) / 0.2, 0, 1)
+        if self._prev is not None and self._prev.shape == solid.shape:
+            solid = np.maximum(solid, self._prev * self.decay)
+        self._prev = solid
+        w = solid.shape[1]
         g = max(1, int(w * self.grow)) * 2 + 1
-        solid = cv2.dilate(solid, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (g, g)))  # cobre a borda e o atraso
+        m = cv2.dilate(solid, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (g, g)))  # cobre a borda
         f = max(1, int(w * self.feather)) * 2 + 1
-        return cv2.GaussianBlur(solid, (f, f), 0)
+        return cv2.GaussianBlur(m, (f, f), 0)
 
 
 class Segmenter:

@@ -1,4 +1,4 @@
-from .compose import apply_gain, exposure_gain, fit_background
+from .compose import apply_gain, expand_with_difference, exposure_gain, fit_background
 from .effects import EFFECTS, ORDER
 from .state import Phase, VanishState
 
@@ -47,4 +47,5 @@ class Controller:
         bg = fit_background(self._background, frame.shape[:2])
         self._gain = exposure_gain(frame, bg, mask, self._gain)
         bg = apply_gain(bg, self._gain)
+        mask = expand_with_difference(frame, bg, mask)
         return EFFECTS[self._effect][0](frame, mask, bg, t)

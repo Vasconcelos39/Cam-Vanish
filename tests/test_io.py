@@ -47,7 +47,7 @@ def test_parse_args_defaults():
 
 
 def test_smoother_range_and_shape_reset():
-    s = MaskSmoother(alpha=0.5)
+    s = MaskSmoother()
     for _ in range(10):
         out = s.smooth(np.ones((20, 20), np.float32))
     assert out.dtype == np.float32 and out.max() <= 1 and out[10, 10] > 0.99
@@ -60,6 +60,17 @@ def test_smoother_makes_weak_body_solid_and_covers_edge():
     assert m[50, 100] > 0.99            # dentro: sólido, sem fantasma
     assert m[50, 121] > 0.9             # logo fora da borda: coberto
     assert m[5, 5] < 0.01               # longe: intacto
+
+
+def test_smoother_follows_motion_instantly_and_lingers():
+    s = MaskSmoother()
+    a = np.zeros((100, 200), np.float32); a[30:70, 20:60] = 0.9
+    b = np.zeros((100, 200), np.float32); b[30:70, 120:160] = 0.9  # pessoa pulou pro lado
+    s.smooth(a); m = s.smooth(b)
+    assert m[50, 140] > 0.99        # chegou: coberto já no mesmo frame
+    assert m[50, 40] > 0.5          # saiu: ainda coberto por um instante
+    for _ in range(20): m = s.smooth(b)
+    assert m[50, 40] < 0.05         # depois some
 
 
 def test_ensure_models_skips_existing(tmp_path, monkeypatch):
