@@ -78,3 +78,17 @@ class VirtualOutput:
     def close(self):
         if self._cam:
             self._cam.close()
+
+
+HIDDEN_CAMERAS = ("obs virtual camera",)  # nossa própria saída: escolher ela filmaria a si mesma em loop
+
+
+def list_cameras(names=None):
+    """[(índice, nome)] das webcams, na ordem do DirectShow (a mesma do OpenCV)."""
+    if names is None:
+        try:
+            from pygrabber.dshow_graph import FilterGraph
+            names = FilterGraph().get_input_devices()
+        except Exception:  # sem pygrabber ou fora do Windows: sem nomes, testa os primeiros índices
+            names = [f"Camera {i}" for i in range(4)]
+    return [(i, n) for i, n in enumerate(names) if not any(h in n.lower() for h in HIDDEN_CAMERAS)]

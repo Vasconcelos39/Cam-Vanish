@@ -38,12 +38,12 @@ def test_main_returns_1_on_camera_error(monkeypatch, capsys):
     def fail(*a):
         raise CameraError("sem webcam")
     monkeypatch.setattr(app, "open_camera", fail)
-    assert app.main(["--no-virtual"]) == 1 and "sem webcam" in capsys.readouterr().out
+    assert app.main(["--no-virtual", "--camera", "0"]) == 1 and "sem webcam" in capsys.readouterr().out
 
 
 def test_parse_args_defaults():
     a = app.parse_args([])
-    assert (a.camera, a.width, a.height, a.fps, a.mode, a.no_virtual) == (0, 1280, 720, 30, "vanish", False)
+    assert (a.camera, a.width, a.height, a.fps, a.mode, a.no_virtual) == (None, 1280, 720, 30, "vanish", False)
 
 
 def test_smoother_range_and_shape_reset():
@@ -88,3 +88,20 @@ def test_models_run_on_blank_frame():  # baixa os modelos de verdade na 1ª vez
     assert m.shape == (240, 320) and m.mean() < 0.5  # frame preto: quase nada de "pessoa"
     assert hd.hands(f, 1) == []
     seg.close(); hd.close()
+
+
+def test_list_cameras_hides_our_own_virtual_output():
+    from camvanish.output import list_cameras
+    names = ["Galaxy (Câmera Virtual do Windows)", "Logi C270 HD WebCam", "OBS Virtual Camera"]
+    assert list_cameras(names) == [(0, names[0]), (1, "Logi C270 HD WebCam")]
+
+
+def test_choose_camera_single_usable_skips_window(monkeypatch):
+    class Cap:
+        def release(self): pass
+    def fake_open(i, *a):
+        if i == 2: raise CameraError("ocupada")
+        return Cap()
+    monkeypatch.setattr(app, "open_camera", fake_open)
+    assert app.choose_camera([(1, "Logi"), (2, "Ocupada")]) == 1
+    assert app.choose_camera([]) is None
