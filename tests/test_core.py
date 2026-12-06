@@ -70,8 +70,9 @@ def test_vanish_bottom_goes_first(scene):
     assert changed[mid:].mean() > changed[:mid].mean()
 
 
-def test_particles_fragments_fly_right_midway(scene):
-    frame, mask, bg = scene
+def test_particles_fragments_fly_right_midway():
+    frame = np.full((240, 400, 3), 200, np.uint8); bg = np.full_like(frame, 30)
+    mask = np.zeros((240, 400), np.float32); mask[40:200, 100:200] = 1
     out = EFFECTS["particles"][0](frame, mask, bg, 0.5)
     right = np.zeros_like(mask, bool); right[:, np.where(mask.any(0))[0].max() + 2:] = True
     assert np.any(out[right] != frame[right])
