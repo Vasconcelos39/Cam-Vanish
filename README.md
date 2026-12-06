@@ -27,10 +27,12 @@ Naruto, Goku e Itachi vêm nas próximas fases.
 
 Dê dois cliques no `rodar.bat`. Na primeira vez ele instala tudo e baixa os modelos de IA (~8 MB).
 
-1. Quando aparecer a contagem **3, 2, 1**, saia da frente da câmera. O app fotografa o fundo vazio.
-2. Volte e faça **V** com o indicador e o médio afastados, segurando por meio segundo. Você some.
-3. Faça **V** de novo (ou aperte **R**) pra voltar.
-4. No Discord/Zoom, escolha a câmera **OBS Virtual Camera**.
+1. Se o PC tiver mais de uma câmera, aparece cada uma ao vivo com o nome: aperte o **número** da que quer usar.
+   (A "OBS Virtual Camera" fica escondida, porque é a saída do próprio app.)
+2. Quando aparecer a contagem **3, 2, 1**, saia da frente da câmera. O app fotografa o fundo vazio.
+3. Volte e faça **V** com o indicador e o médio afastados, segurando por meio segundo. Você some.
+4. Faça **V** de novo (ou aperte **R**) pra voltar.
+5. No Discord/Zoom, escolha a câmera **OBS Virtual Camera**.
 
 | Tecla | Ação |
 |---|---|
@@ -41,7 +43,7 @@ Dê dois cliques no `rodar.bat`. Na primeira vez ele instala tudo e baixa os mod
 | `F` | Tela cheia no preview |
 | `Q` / `ESC` | Sair |
 
-Opções: `rodar.bat --camera 1` (outra webcam), `--mode particles`,
+Opções: `rodar.bat --camera 1` (usa a câmera 1 direto, sem a tela de escolha; o número aparece no terminal depois que você escolhe), `--mode particles`,
 `--width 1280 --height 720 --fps 30`, `--no-virtual` (só o preview).
 
 **Dica:** o efeito fica melhor com a câmera parada e luz constante. Se a câmera

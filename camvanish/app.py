@@ -1,5 +1,6 @@
 import argparse
 import time
+import unicodedata
 from pathlib import Path
 
 import cv2
@@ -8,7 +9,7 @@ import numpy as np
 from .controller import Controller
 from .effects import ORDER
 from .gesture import GestureTrigger
-from .output import CameraError, ThreadedCamera, VirtualOutput, open_camera
+from .output import CameraError, ThreadedCamera, VirtualOutput, list_cameras, open_camera
 from .vision import HandDetector, MaskSmoother, Segmenter, ensure_models
 
 WINDOW = "Cam Vanish"
@@ -20,7 +21,7 @@ NAMES = {"vanish": "Vanish", "particles": "Particulas"}  # putText não desenha 
 
 def parse_args(argv=None):
     p = argparse.ArgumentParser(prog="camvanish", description="Suma da webcam fazendo V com os dedos.")
-    p.add_argument("--camera", type=int, default=0)
+    p.add_argument("--camera", type=int, default=None, help="pula a tela de escolha")
     p.add_argument("--width", type=int, default=1280)
     p.add_argument("--height", type=int, default=720)
     p.add_argument("--fps", type=int, default=30)
@@ -37,8 +38,58 @@ def _text(img, text, big=False):
     cv2.putText(img, text, org, cv2.FONT_HERSHEY_SIMPLEX, scale, (255, 255, 255), thick, cv2.LINE_AA)
 
 
+def _ascii(text):  # putText só desenha ASCII
+    return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().replace(" ", " ")
+
+
+def choose_camera(cameras):
+    """Mostra cada câmera ao vivo lado a lado; o número apertado escolhe. None = desistiu."""
+    opened = []
+    for index, name in cameras:
+        try:
+            opened.append((index, name, open_camera(index, 640, 360, 30)))
+        except CameraError:
+            pass  # câmera listada mas ocupada/desligada: nem mostra
+    if len(opened) <= 1:
+        for _, _, cap in opened:
+            cap.release()
+        return opened[0][0] if opened else None
+
+    win, tw, th = "Cam Vanish - escolha a camera", 480, 270
+    cv2.namedWindow(win, cv2.WINDOW_NORMAL)
+    cols = 2 if len(opened) <= 4 else 3
+    try:
+        while True:
+            tiles = []
+            for n, (_, name, cap) in enumerate(opened, 1):
+                ok, f = cap.read()
+                tile = cv2.resize(f, (tw, th)) if ok else np.zeros((th, tw, 3), np.uint8)
+                label = f"{n}  {_ascii(name)}"
+                label = label if len(label) <= 34 else label[:33] + "..."
+                cv2.rectangle(tile, (0, 0), (tw, 34), (0, 0, 0), -1)
+                cv2.putText(tile, label, (10, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2, cv2.LINE_AA)
+                tiles.append(tile)
+            tiles += [np.zeros((th, tw, 3), np.uint8)] * (-len(tiles) % cols)
+            cv2.imshow(win, np.vstack([np.hstack(tiles[i:i + cols]) for i in range(0, len(tiles), cols)]))
+            key = cv2.waitKey(30) & 0xFF
+            if key in (ord("q"), 27) or cv2.getWindowProperty(win, cv2.WND_PROP_VISIBLE) < 1:
+                return None
+            if ord("1") <= key < ord("1") + len(opened):
+                return opened[key - ord("1")][0]
+    finally:
+        for _, _, cap in opened:
+            cap.release()
+        cv2.destroyWindow(win)
+
+
 def main(argv=None):
     args = parse_args(argv)
+    if args.camera is None:
+        args.camera = choose_camera(list_cameras())
+        if args.camera is None:
+            print("Nenhuma câmera escolhida.")
+            return 0
+        print(f"Câmera escolhida: {args.camera} (da próxima vez dá pra pular a escolha com --camera {args.camera})")
     try:
         cap = ThreadedCamera(open_camera(args.camera, args.width, args.height, args.fps))
     except CameraError as e:

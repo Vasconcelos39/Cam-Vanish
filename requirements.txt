@@ -3,3 +3,5 @@ numpy==2.5.5
 opencv-contrib-python==5.1.0.95
 pytest==9.2.0
 pyvirtualcam==0.15.0
+comtypes==1.5.0
+pygrabber==0.2
