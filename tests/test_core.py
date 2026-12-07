@@ -45,10 +45,10 @@ def test_reset_mid_vanish_returns_from_current_t():
 
 
 # ---------- effects ----------
-@pytest.mark.parametrize("name", list(EFFECTS))
+@pytest.mark.parametrize("name", ["vanish", "particles"])  # naruto deixa um tronco: testes próprios
 def test_effect_t0_untouched_t1_background(name, scene):
     frame, mask, bg = scene
-    render = EFFECTS[name][0]
+    render = EFFECTS[name].render
     assert np.array_equal(render(frame, mask, bg, 0.0), frame)
     out = render(frame, mask, bg, 1.0)
     assert np.array_equal(out[mask == 1], bg[mask == 1])
@@ -58,13 +58,13 @@ def test_effect_t0_untouched_t1_background(name, scene):
 def test_vanish_outside_mask_never_changes(scene):
     frame, mask, bg = scene
     for t in (0.3, 0.7):
-        out = EFFECTS["vanish"][0](frame, mask, bg, t)
+        out = EFFECTS["vanish"].render(frame, mask, bg, t)
         assert np.array_equal(out[mask == 0], frame[mask == 0])
 
 
 def test_vanish_bottom_goes_first(scene):
     frame, mask, bg = scene
-    out = EFFECTS["vanish"][0](frame, mask, bg, 0.35)
+    out = EFFECTS["vanish"].render(frame, mask, bg, 0.35)
     changed = np.any(out != frame, axis=2) & (mask == 1)
     rows = np.where(mask.any(axis=1))[0]; mid = rows[len(rows) // 2]
     assert changed[mid:].mean() > changed[:mid].mean()
@@ -73,7 +73,7 @@ def test_vanish_bottom_goes_first(scene):
 def test_particles_fragments_fly_right_midway():
     frame = np.full((240, 400, 3), 200, np.uint8); bg = np.full_like(frame, 30)
     mask = np.zeros((240, 400), np.float32); mask[40:200, 100:200] = 1
-    out = EFFECTS["particles"][0](frame, mask, bg, 0.5)
+    out = EFFECTS["particles"].render(frame, mask, bg, 0.5)
     right = np.zeros_like(mask, bool); right[:, np.where(mask.any(0))[0].max() + 2:] = True
     assert np.any(out[right] != frame[right])
 
@@ -140,6 +140,7 @@ def test_controller_full_cycle_and_bg_fit(scene):
 def test_controller_effect_cycle_blocked_while_hidden(scene):
     c = Controller("vanish")
     assert c.next_effect() == "particles" and c.state.duration == 2.0
+    assert c.next_effect() == "naruto"
     assert c.next_effect() == "vanish"
     c.set_background(scene[2]); c.trigger(0.0); c.phase(10.0)
     assert c.next_effect() == "vanish"
@@ -179,5 +180,52 @@ def test_difference_covers_held_object_but_not_far_changes():
 
 def test_dissolve_glow_gone_near_end(scene):
     frame, mask, bg = scene
-    out = EFFECTS["vanish"][0](frame, mask, bg, 0.92)
+    out = EFFECTS["vanish"].render(frame, mask, bg, 0.92)
     assert not np.any(out[..., 0].astype(int) > np.maximum(frame[..., 0], bg[..., 0]).astype(int) + 1)
+
+
+
+# ---------- naruto ----------
+def _shift(hand, dx):
+    return [(x + dx, y) for x, y in hand]
+
+
+def test_palms_together_gesture():
+    from camvanish.gesture import palms_together
+    hand = make_hand(1, 1, 1, 1)
+    assert palms_together([hand, _shift(hand, 0.02)])            # palmas coladas
+    assert not palms_together([hand, _shift(hand, 0.5)])         # mãos longe
+    assert not palms_together([hand])                            # uma mão só
+    assert not palms_together([make_hand(0, 0, 0, 0), _shift(make_hand(0, 0, 0, 0), 0.02)])  # punhos
+
+
+def _big_scene():
+    bg = np.full((360, 640, 3), 90, np.uint8)
+    frame = bg.copy(); mask = np.zeros((360, 640), np.float32)
+    mask[60:360, 240:400] = 1; frame[mask == 1] = (30, 140, 220)  # pessoa colorida
+    return frame, mask, bg
+
+
+def test_naruto_hidden_shows_background_and_a_log():
+    from camvanish.effects import naruto
+    frame, mask, bg = _big_scene()
+    naruto.start()
+    out = naruto.render(frame, mask, bg, 1.0)
+    assert not np.any(np.all(out == (30, 140, 220), axis=2))     # pessoa sumiu por completo
+    changed = np.any(out != bg, axis=2)
+    assert changed[200:360, 280:360].mean() > 0.5               # tronco onde a pessoa estava
+    assert not changed[:, :120].any()                           # longe dele: só o fundo
+
+
+def test_naruto_smoke_hides_the_swap_and_log_stays_put():
+    from camvanish.effects import naruto
+    frame, mask, bg = _big_scene()
+    naruto.start()
+    smoky = naruto.render(frame, mask, bg, naruto.SWAP)
+    px = smoky[200, 300].astype(int)
+    assert px.min() > 160 and px.max() - px.min() < 25         # cinza claro (pessoa/tronco variam >80): fumaça cobre a troca
+    moved = np.zeros_like(mask); moved[60:360, 0:160] = 1       # pessoa andou enquanto sumida
+    frame2 = bg.copy(); frame2[moved == 1] = (30, 140, 220)
+    a = naruto.render(frame, mask, bg, 1.0)
+    b = naruto.render(frame2, moved, bg, 1.0)
+    assert np.array_equal(a[200:360, 280:360], b[200:360, 280:360])  # tronco não seguiu

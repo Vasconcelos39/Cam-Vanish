@@ -6,7 +6,7 @@ from .state import Phase, VanishState
 class Controller:
     def __init__(self, effect="vanish"):
         self._effect = effect
-        self.state = VanishState(EFFECTS[effect][1])
+        self.state = VanishState(EFFECTS[effect].DURATION)
         self._background = None
         self._gain = None
 
@@ -25,12 +25,15 @@ class Controller:
     def next_effect(self):
         if self.state.phase is Phase.VISIBLE:
             self._effect = ORDER[(ORDER.index(self._effect) + 1) % len(ORDER)]
-            self.state.duration = EFFECTS[self._effect][1]
+            self.state.duration = EFFECTS[self._effect].DURATION
         return self._effect
 
     def trigger(self, now):
         if not self.has_background:
             return False
+        mod = EFFECTS[self._effect]
+        if self.state.phase is Phase.VISIBLE and hasattr(mod, "start"):
+            mod.start()  # efeito com memória (ex.: onde o tronco fica) começa do zero
         self.state.toggle(now)
         return True
 
@@ -48,4 +51,4 @@ class Controller:
         self._gain = exposure_gain(frame, bg, mask, self._gain)
         bg = apply_gain(bg, self._gain)
         mask = expand_with_difference(frame, bg, mask)
-        return EFFECTS[self._effect][0](frame, mask, bg, t)
+        return EFFECTS[self._effect].render(frame, mask, bg, t)

@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 
 from .controller import Controller
-from .effects import ORDER
+from .effects import EFFECTS, ORDER
 from .gesture import GestureTrigger
 from .output import CameraError, ThreadedCamera, VirtualOutput, list_cameras, open_camera
 from .vision import HandDetector, MaskSmoother, Segmenter, ensure_models
@@ -16,7 +16,7 @@ WINDOW = "Cam Vanish"
 COUNTDOWN = 3.0
 BG_FRAMES = 10
 ANALYSIS_W = 640
-NAMES = {"vanish": "Vanish", "particles": "Particulas"}  # putText não desenha acento
+NAMES = {"vanish": "Vanish", "particles": "Particulas", "naruto": "Naruto"}  # putText não desenha acento
 
 
 def parse_args(argv=None):
@@ -140,7 +140,7 @@ def main(argv=None):
                     ctrl.set_background((sum(grabbed) / len(grabbed)).astype(np.uint8))
                     grabbed, countdown_end = [], None
                     say("Fundo capturado! Faca V com os dedos")
-            elif not capturing and gesture.feed(hands.hands(small, ts), now):
+            elif not capturing and gesture.feed(hands.hands(small, ts), now, EFFECTS[ctrl.effect].GESTURE):
                 trigger(now)
 
             out = ctrl.render(frame, mask, now)

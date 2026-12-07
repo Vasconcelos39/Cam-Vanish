@@ -4,6 +4,9 @@ import cv2
 import numpy as np
 
 from ..compose import blend, fit_background
+from ..gesture import v_sign
+
+GESTURE = v_sign
 
 DURATION = 2.0
 CELL = 10  # tamanho do fragmento em px
