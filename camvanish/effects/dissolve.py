@@ -4,6 +4,9 @@ import cv2
 import numpy as np
 
 from ..compose import blend, fit_background
+from ..gesture import v_sign
+
+GESTURE = v_sign
 
 DURATION = 3.5
 BAND = 0.025  # largura da transição de cada pixel (fração do campo); menor = borda mais fina

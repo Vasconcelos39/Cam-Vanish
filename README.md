@@ -14,8 +14,14 @@ O código daqui foi escrito do zero e é livre (MIT).
 |---|---|
 | **Vanish** | Você se dissolve de baixo pra cima com um brilho na borda (~3,5 s) |
 | **Partículas** | Você quebra em fragmentos coloridos que voam pra direita (~2 s) |
+| **Naruto** | Nuvem de fumaça e, quando ela some, sobrou um tronco no seu lugar (~2 s) |
 
-Naruto, Goku e Itachi vêm nas próximas fases.
+Goku e Itachi vêm nas próximas fases.
+
+| Efeito | Gesto |
+|---|---|
+| Vanish, Partículas | **V** com o indicador e o médio afastados |
+| Naruto | **Palmas juntas** na frente do corpo, as duas mãos à vista |
 
 ## Precisa de
 
@@ -30,20 +36,20 @@ Dê dois cliques no `rodar.bat`. Na primeira vez ele instala tudo e baixa os mod
 1. Se o PC tiver mais de uma câmera, aparece cada uma ao vivo com o nome: aperte o **número** da que quer usar.
    (A "OBS Virtual Camera" fica escondida, porque é a saída do próprio app.)
 2. Quando aparecer a contagem **3, 2, 1**, saia da frente da câmera. O app fotografa o fundo vazio.
-3. Volte e faça **V** com o indicador e o médio afastados, segurando por meio segundo. Você some.
-4. Faça **V** de novo (ou aperte **R**) pra voltar.
+3. Volte e faça o gesto do efeito (tabela acima), segurando por meio segundo. Você some. `M` troca o efeito.
+4. Faça o gesto de novo (ou aperte **R**) pra voltar.
 5. No Discord/Zoom, escolha a câmera **OBS Virtual Camera**.
 
 | Tecla | Ação |
 |---|---|
 | `ESPAÇO` | Capturar o fundo de novo (se você mudou algo de lugar ou a luz mudou) |
-| `V` | Sumir/voltar sem gesto |
+| `V` | Sumir/voltar sem gesto (qualquer efeito) |
 | `R` | Reaparecer |
 | `M` | Trocar efeito |
 | `F` | Tela cheia no preview |
 | `Q` / `ESC` | Sair |
 
-Opções: `rodar.bat --camera 1` (usa a câmera 1 direto, sem a tela de escolha; o número aparece no terminal depois que você escolhe), `--mode particles`,
+Opções: `rodar.bat --camera 1` (usa a câmera 1 direto, sem a tela de escolha; o número aparece no terminal depois que você escolhe), `--mode particles` ou `--mode naruto`,
 `--width 1280 --height 720 --fps 30`, `--no-virtual` (só o preview).
 
 **Dica:** o efeito fica melhor com a câmera parada e luz constante. Se a câmera
@@ -55,10 +61,10 @@ se mexer, aperte ESPAÇO pra capturar o fundo de novo.
 .venv\Scripts\python -m pytest
 ```
 
-Cada efeito fica em `camvanish/effects/` e é uma função
-`render(frame, mascara, fundo, t)`, em que `t` vai de 0 (você inteiro) a 1
-(sumido). Pra criar um efeito novo, escreva a função e registre em
-`camvanish/effects/__init__.py`.
+Cada efeito é um módulo em `camvanish/effects/` com `render(frame, mascara, fundo, t)`
+(`t` vai de 0 = você inteiro a 1 = sumido), `DURATION`, `GESTURE` (função que recebe as
+mãos detectadas) e, se precisar lembrar algo entre frames, `start()`. Pra criar um
+efeito novo, escreva o módulo e registre em `camvanish/effects/__init__.py`.
 
 ## Licença
 
