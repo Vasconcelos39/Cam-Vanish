@@ -9,6 +9,8 @@ from ..gesture import v_sign
 
 GESTURE = v_sign
 
+NAME = "Vanish"
+HINT = "Faça V com o indicador e o médio afastados"
 DURATION = 3.0
 SOFT = 0.22  # largura da faixa de transição (fração do campo): maior = transparência mais gradual
 NOISE = 0.15  # irregularidade da frente que desce

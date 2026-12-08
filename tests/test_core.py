@@ -1,5 +1,7 @@
 import math
 
+import cv2
+
 import numpy as np
 import pytest
 
@@ -347,3 +349,52 @@ def test_sounds_are_generated():
         with wv.open(sound._file(name)) as f:
             assert f.getnframes() > sound.RATE // 4
     sound.play(None)  # sem som: não faz nada
+
+
+# ---------- câmera mexida / cenário novo ----------
+def _textured(h=180, w=320, seed=0):
+    rng = np.random.default_rng(seed)
+    small = rng.integers(0, 255, (h // 8, w // 8, 3), np.uint8)
+    return cv2.resize(small, (w, h), interpolation=cv2.INTER_CUBIC)
+
+
+def test_background_follows_small_camera_nudge():
+    import cv2
+    room = _textured(220, 380)
+    bg, frame = room[20:200, 30:350].copy(), room[20:200, 38:358].copy()  # câmera virou 8 px
+    mask = np.zeros(frame.shape[:2], np.float32); mask[60:180, 140:200] = 1
+    c = Controller("vanish"); c.set_background(bg)
+    before = np.abs(c._background.astype(int) - frame)[mask == 0].mean()
+    for k in range(60):  # 2 s de vídeo
+        c.render(frame, mask, k / 30)
+    after = np.abs(c._background.astype(int) - frame)[:, 20:-20].mean()
+    assert after < before * 0.4 and not c.scene_changed
+
+
+def test_new_room_asks_for_new_background():
+    mask = np.zeros((180, 320), np.float32); mask[60:180, 140:200] = 1
+    c = Controller("vanish"); c.set_background(_textured(seed=1))
+    for k in range(30):
+        c.render(_textured(seed=2), mask, k / 30)
+    assert not c.scene_changed                     # 1 s ainda pode ser luz mudando
+    for k in range(30, 90):
+        c.render(_textured(seed=2), mask, k / 30)
+    assert c.scene_changed
+
+
+def test_gesture_progress_fills_while_holding():
+    g = GestureTrigger(hold=1.0, cooldown=1.0); v = [make_hand(1, 1, 0, 0)]
+    g.feed(v, 0.0); g.feed(v, 0.5)
+    assert g.progress(0.5) == pytest.approx(0.5)
+    g.feed(v, 1.0)
+    assert g.progress(1.0) == 0.0                     # disparou: anel some até soltar
+    g.feed([], 1.1)
+    assert g.progress(1.1) == 0.0
+
+
+def test_set_effect_only_while_visible(scene):
+    frame, mask, bg = scene
+    c = Controller("vanish"); c.set_background(bg)
+    assert c.set_effect("itachi") == "itachi" and c.state.duration == EFFECTS["itachi"].DURATION
+    c.trigger(0.0)
+    assert c.set_effect("naruto") == "itachi"

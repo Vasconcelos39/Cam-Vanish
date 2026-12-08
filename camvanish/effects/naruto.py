@@ -7,6 +7,8 @@ import numpy as np
 from ..compose import blend, fit_background
 from ..gesture import palms_together
 
+NAME = "Naruto"
+HINT = "Junte as palmas na frente do corpo"
 DURATION = 2.0
 GESTURE = palms_together
 SOUND = "poof"

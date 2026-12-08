@@ -108,7 +108,14 @@ class GestureTrigger:
         if self._since is None:
             self._since = now
         hold = self.hold if hold is None else hold
+        self._hold_now = hold
         if self._armed and now - self._since >= hold - 1e-9 and now - self._last >= self.cooldown:
             self._armed, self._last = False, now
             return True
         return False
+
+    def progress(self, now):
+        """0..1: quanto do tempo de segurar o gesto já passou (pro anel do preview); 0 se não está fazendo."""
+        if self._since is None or not self._armed:
+            return 0.0
+        return min(1.0, (now - self._since) / max(1e-6, getattr(self, "_hold_now", self.hold)))

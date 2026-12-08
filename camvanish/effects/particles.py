@@ -9,6 +9,8 @@ from ..gesture import v_sign
 
 GESTURE = v_sign
 
+NAME = "Partículas"
+HINT = "Faça V com o indicador e o médio afastados"
 DURATION = 2.4
 LIFE = 0.35  # quanto do t cada grão vive depois de se soltar; início máx (0.65) + LIFE = 1 → nada sobra em t=1
 GRAINS = 30000  # candidatos a grão (só viram poeira os que caem em cima da pessoa)

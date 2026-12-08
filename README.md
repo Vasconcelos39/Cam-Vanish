@@ -30,17 +30,21 @@ Naruto, Goku e Itachi têm som (`--mute` desliga).
 ## Precisa de
 
 - Windows com webcam
-- [Python 3.13](https://www.python.org/downloads/)
+- [Python 3.13](https://www.python.org/downloads/) (só se for rodar pelo código)
 - [OBS Studio](https://obsproject.com/) instalado. É dele a "OBS Virtual Camera". O OBS não precisa estar aberto.
 
 ## Baixar pronto (sem instalar Python)
 
 1. Instale o [OBS Studio](https://obsproject.com/) (é dele a câmera virtual; não precisa deixar aberto).
-2. Baixe o `CamVanish-windows.zip` da [última versão](https://github.com/Vasconcelos39/Cam-Vanish/releases/latest).
-3. Descompacte numa pasta e dê dois cliques em `CamVanish.exe`.
+2. Baixe o `CamVanish-Setup.exe` da [última versão](https://github.com/Vasconcelos39/Cam-Vanish/releases/latest)
+   e instale (não pede senha de administrador). O Cam Vanish aparece no menu Iniciar.
 
-A janela preta que abre junto mostra os avisos do app (qual câmera foi escolhida, erros). Os modelos de IA já
-vêm dentro do zip. Pra gerar o zip de novo a partir do código: `build.bat`.
+Prefere sem instalar? Baixe o `CamVanish-windows.zip`, descompacte e abra o `CamVanish.exe`.
+
+O app abre sem janela de console. Enquanto ele roda, tem um ícone perto do relógio pra trocar efeito,
+capturar o fundo e sair. Quando sair versão nova, ele avisa (tecla `U` abre a página de download).
+Erros vão pra `%LOCALAPPDATA%\CamVanish\log.txt`. Pra gerar instalador e zip a partir do código: `build.bat`
+(o instalador precisa do [Inno Setup 6](https://jrsoftware.org/isinfo.php)).
 
 ## Como usar (pelo código)
 
@@ -49,17 +53,27 @@ Dê dois cliques no `rodar.bat`. Na primeira vez ele instala tudo e baixa os mod
 1. Se o PC tiver mais de uma câmera, aparece cada uma ao vivo com o nome: clique nela, use **← →** e
    **Enter**, ou aperte o **número**. O app lembra a última escolhida (já vem destacada: é só dar Enter).
    (A "OBS Virtual Camera" fica escondida, porque é a saída do próprio app.)
-2. Quando aparecer a contagem **3, 2, 1**, saia da frente da câmera. O app fotografa o fundo vazio.
-3. Volte e faça o gesto do efeito (tabela acima), segurando por meio segundo. Você some. `M` troca o efeito.
-4. Faça o gesto de novo (ou aperte **R**) pra voltar.
-5. No Discord/Zoom, escolha a câmera **OBS Virtual Camera**.
+2. Escolha o efeito (clique, **← →** e **Enter**, ou o número). Depois dá pra trocar com `1`–`5` ou `M`.
+3. Quando aparecer a contagem **3, 2, 1**, saia da frente da câmera. O app fotografa o fundo vazio.
+4. Volte e faça o gesto do efeito (tabela acima). No preview, um anel vai enchendo enquanto você segura:
+   quando completa, você some.
+5. Pra voltar, faça **V** (vale pra qualquer efeito) ou repita o gesto do efeito, ou aperte **R**.
+6. No Discord/Zoom, escolha a câmera **OBS Virtual Camera**. A bolinha no canto do preview diz se ela
+   está recebendo imagem (verde) ou não (vermelha).
+
+Mexeu um pouco na câmera? O fundo guardado acompanha sozinho. Mudou de sala ou virou a câmera?
+O app avisa pra capturar o fundo de novo (`ESPAÇO`).
+
+Anel, bolinha, avisos e ajuda aparecem **só no preview**: a câmera virtual recebe só o vídeo.
 
 | Tecla | Ação |
 |---|---|
 | `ESPAÇO` | Capturar o fundo de novo (se você mudou algo de lugar ou a luz mudou) |
 | `V` | Sumir/voltar sem gesto (qualquer efeito) |
 | `R` | Reaparecer |
-| `M` | Trocar efeito |
+| `1`–`5` / `M` | Trocar efeito |
+| `H` | Ajuda: gestos e teclas na tela |
+| `U` | Abrir a página da versão nova (quando o app avisar) |
 | `+` / `-` | No Goku: tempo segurando o gesto (fica salvo) |
 | `F` | Tela cheia no preview |
 | `Q` / `ESC` | Sair |

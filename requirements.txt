@@ -6,3 +6,4 @@ pyvirtualcam==0.15.0
 comtypes==1.5.0
 pygrabber==0.2
 pillow==13.0.0
+pystray==0.19.5
