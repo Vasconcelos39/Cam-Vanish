@@ -62,12 +62,13 @@ def test_vanish_outside_mask_never_changes(scene):
         assert np.array_equal(out[mask == 0], frame[mask == 0])
 
 
-def test_vanish_bottom_goes_first(scene):
+def test_vanish_top_goes_first(scene):
     frame, mask, bg = scene
     out = EFFECTS["vanish"].render(frame, mask, bg, 0.35)
-    changed = np.any(out != frame, axis=2) & (mask == 1)
+    changed = np.abs(out.astype(int) - frame).max(axis=2) > 40
     rows = np.where(mask.any(axis=1))[0]; mid = rows[len(rows) // 2]
-    assert changed[mid:].mean() > changed[:mid].mean()
+    inside = mask == 1
+    assert (changed & inside)[:mid].mean() > (changed & inside)[mid:].mean()   # cabeça some antes dos pés
 
 
 def test_particles_fragments_fly_right_midway():
@@ -139,7 +140,7 @@ def test_controller_full_cycle_and_bg_fit(scene):
 
 def test_controller_effect_cycle_blocked_while_hidden(scene):
     c = Controller("vanish")
-    assert c.next_effect() == "particles" and c.state.duration == 2.0
+    assert c.next_effect() == "particles" and c.state.duration == EFFECTS["particles"].DURATION
     assert c.next_effect() == "naruto"
     assert c.next_effect() == "goku"
     assert c.next_effect() == "vanish"
@@ -179,10 +180,10 @@ def test_difference_covers_held_object_but_not_far_changes():
     assert m[100, 130] == 1               # pessoa continua coberta
 
 
-def test_dissolve_glow_gone_near_end(scene):
+def test_vanish_warp_calms_down_at_the_end(scene):
     frame, mask, bg = scene
-    out = EFFECTS["vanish"].render(frame, mask, bg, 0.92)
-    assert not np.any(out[..., 0].astype(int) > np.maximum(frame[..., 0], bg[..., 0]).astype(int) + 1)
+    out = EFFECTS["vanish"].render(frame, mask, bg, 0.999)
+    assert np.abs(out.astype(int)[mask == 1] - bg[mask == 1]).max() <= 2   # quase no fim: só o fundo, sem distorção
 
 
 
