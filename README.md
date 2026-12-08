@@ -52,10 +52,13 @@ Dê dois cliques no `rodar.bat`. Na primeira vez ele instala tudo e baixa os mod
 | `Q` / `ESC` | Sair |
 
 Opções: `rodar.bat --camera 1` (usa a câmera 1 direto, sem a tela de escolha; o número aparece no terminal depois que você escolhe), `--mode particles`, `--mode naruto` ou `--mode goku`,
-`--width 1280 --height 720 --fps 30`, `--no-virtual` (só o preview).
+`--width 1280 --height 720 --fps 30`, `--no-virtual` (só o preview), `--debug` (mostra no preview
+os pontos da mão, a área da testa e as medidas de cada dedo, e grava tudo em `debug/gestos-*.jsonl`;
+use quando um gesto não disparar).
 
-**Dica:** o efeito fica melhor com a câmera parada e luz constante. Se a câmera
-se mexer, aperte ESPAÇO pra capturar o fundo de novo.
+**Dica:** o efeito fica melhor com a câmera parada. Quando a câmera reajusta a luz
+(por exemplo quando você volta pra frente dela), o app vai atualizando o fundo sozinho
+em ~2–3 s. Se a câmera se mexer, aperte ESPAÇO pra capturar o fundo de novo.
 
 ## Desenvolvimento
 

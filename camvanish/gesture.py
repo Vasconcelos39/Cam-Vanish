@@ -45,6 +45,9 @@ def is_two_fingers_together(hand):
             and _d(hand, 8, 12) < 1.2 * _d(hand, 5, 9))
 
 
+FOREHEAD_RADIUS = 0.75  # dedos a menos de 0.75× a largura do rosto do centro da testa
+
+
 def fingers_on_forehead(hands, face=None):
     """Dois dedos colados encostados na testa (teletransporte do Goku). face = (x, y, largura) da testa."""
     if face is None:
@@ -53,9 +56,25 @@ def fingers_on_forehead(hands, face=None):
     for h in hands:
         if is_two_fingers_together(h):
             tip = ((h[8][0] + h[12][0]) / 2, (h[8][1] + h[12][1]) / 2)
-            if math.dist(tip, (fx, fy)) < 0.6 * fw:
+            if math.dist(tip, (fx, fy)) < FOREHEAD_RADIUS * fw:
                 return True
     return False
+
+
+def describe(hands, face=None):
+    """Medidas do gesto pro modo --debug: o que bateu e o que faltou em cada mão."""
+    info = {"maos": len(hands), "testa": None if face is None else tuple(round(x, 3) for x in face)}
+    for n, h in enumerate(hands[:2]):
+        if len(h) < 21:
+            continue
+        r = lambda tip, pip: round(_d(h, 0, tip) / max(_d(h, 0, pip), 1e-6), 2)  # >1.1 esticado, <1 dobrado
+        tip = ((h[8][0] + h[12][0]) / 2, (h[8][1] + h[12][1]) / 2)
+        info[f"m{n}"] = {
+            "indicador": r(8, 6), "medio": r(12, 10), "anelar": r(16, 14), "mindinho": r(20, 18),
+            "abertura": round(_d(h, 8, 12) / max(_d(h, 5, 9), 1e-6), 2),  # <1.2 colados, >1.3 V
+            "dedos_testa": None if face is None else round(math.dist(tip, face[:2]) / face[2], 2),  # < FOREHEAD_RADIUS
+        }
+    return info
 
 
 class GestureTrigger:
