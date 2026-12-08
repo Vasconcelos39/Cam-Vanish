@@ -47,6 +47,8 @@ def render(frame, mask, background, t):
     if t <= 0:
         return frame
     h, w = mask.shape
+    if t >= 1:  # sumiu por completo: só o fundo, sem calcular animação
+        return blend(frame, fit_background(background, (h, w)), mask)
     hidden = np.clip((t * (1 + SOFT) - _field(h, w)) / SOFT, 0, 1)
     hidden = hidden * hidden * (3 - 2 * hidden)  # transição suave
     out = blend(frame, fit_background(background, (h, w)), mask * hidden)
