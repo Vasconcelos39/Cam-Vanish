@@ -35,7 +35,8 @@ Itachi vem na próxima fase.
 
 Dê dois cliques no `rodar.bat`. Na primeira vez ele instala tudo e baixa os modelos de IA (~8 MB).
 
-1. Se o PC tiver mais de uma câmera, aparece cada uma ao vivo com o nome: aperte o **número** da que quer usar.
+1. Se o PC tiver mais de uma câmera, aparece cada uma ao vivo com o nome: clique nela, use **← →** e
+   **Enter**, ou aperte o **número**. O app lembra a última escolhida (já vem destacada: é só dar Enter).
    (A "OBS Virtual Camera" fica escondida, porque é a saída do próprio app.)
 2. Quando aparecer a contagem **3, 2, 1**, saia da frente da câmera. O app fotografa o fundo vazio.
 3. Volte e faça o gesto do efeito (tabela acima), segurando por meio segundo. Você some. `M` troca o efeito.

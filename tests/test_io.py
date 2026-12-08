@@ -102,14 +102,33 @@ def test_list_cameras_hides_our_own_virtual_output():
 
 
 def test_choose_camera_single_usable_skips_window(monkeypatch):
+    import camvanish.picker as picker
     class Cap:
         def release(self): pass
     def fake_open(i, *a):
         if i == 2: raise CameraError("ocupada")
         return Cap()
-    monkeypatch.setattr(app, "open_camera", fake_open)
-    assert app.choose_camera([(1, "Logi"), (2, "Ocupada")]) == 1
-    assert app.choose_camera([]) is None
+    monkeypatch.setattr(picker, "open_camera", fake_open)
+    assert picker.choose_camera([(1, "Logi"), (2, "Ocupada")]) == (1, "Logi")
+    assert picker.choose_camera([]) is None
+
+
+def test_picker_layout_and_click_hit():
+    from camvanish.picker import _hit, _layout
+    w, h, boxes = _layout(3)
+    assert len(boxes) == 3 and all(x1 <= w and y1 <= h for _, _, x1, y1 in boxes)
+    x0, y0, x1, y1 = boxes[1]
+    assert _hit(boxes, (x0 + x1) // 2, (y0 + y1) // 2) == 1 and _hit(boxes, 1, 1) is None
+
+
+def test_ui_text_draws_accents_and_config_roundtrip(tmp_path, monkeypatch):
+    from camvanish import ui
+    img = np.zeros((60, 300, 3), np.uint8)
+    w, h = ui.text(img, "Partículas câmera", (5, 5), 20)
+    assert w > 50 and img.max() > 200                     # desenhou algo claro
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    ui.save_config(camera_name="Logi C270 HD WebCam")
+    assert ui.load_config()["camera_name"] == "Logi C270 HD WebCam"
 
 
 def test_describe_reports_finger_measures():
