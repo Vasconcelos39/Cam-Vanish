@@ -29,6 +29,9 @@ class Controller:
     def set_background(self, img):
         self._background = img.astype(np.float32)
         self._gain = None
+        for mod in EFFECTS.values():
+            if hasattr(mod, "prepare"):
+                mod.prepare(img.shape)  # texturas prontas antes do primeiro gesto (sem engasgo)
 
     def _learn(self, frame, mask):
         """Atualiza o fundo guardado onde a pessoa não está: acompanha a câmera reajustando luz/cor."""

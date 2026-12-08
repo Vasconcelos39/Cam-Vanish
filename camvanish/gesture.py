@@ -61,6 +61,23 @@ def fingers_on_forehead(hands, face=None):
     return False
 
 
+def hands_on_chest(hands, face=None):
+    """As duas mãos se encostando na frente do peito (Itachi). Com rosto: abaixo do queixo."""
+    full = [h for h in hands if len(h) >= 21]
+    if len(full) < 2:
+        return False
+    a, b = full[0], full[1]
+    size = (_d(a, 0, 9) + _d(b, 0, 9)) / 2
+    if min(math.dist(p, q) for p in a for q in b) > 0.35 * size:
+        return False  # não estão se tocando
+    (ax, ay), (bx, by) = _palm(a), _palm(b)
+    mx, my = (ax + bx) / 2, (ay + by) / 2
+    if face is None:
+        return my > 0.5
+    fx, fy, fw = face
+    return my > fy + 2.0 * fw and abs(mx - fx) < 1.5 * fw  # queixo fica ~1.8 larguras abaixo da testa (16:9)
+
+
 def describe(hands, face=None):
     """Medidas do gesto pro modo --debug: o que bateu e o que faltou em cada mão."""
     info = {"maos": len(hands), "testa": None if face is None else tuple(round(x, 3) for x in face)}

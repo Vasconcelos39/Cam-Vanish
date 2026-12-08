@@ -9,7 +9,7 @@ import numpy as np
 from .controller import Controller
 from .effects import EFFECTS, ORDER
 from .gesture import FOREHEAD_RADIUS, GestureTrigger, describe
-from . import ui
+from . import sound, ui
 from .output import CameraError, ThreadedCamera, VirtualOutput, list_cameras, open_camera
 from .paths import app_dir, models_dir
 from .picker import choose_camera
@@ -19,7 +19,7 @@ WINDOW = "Cam Vanish"
 COUNTDOWN = 3.0
 BG_FRAMES = 10
 ANALYSIS_W = 640
-NAMES = {"vanish": "Vanish", "particles": "Partículas", "naruto": "Naruto", "goku": "Goku"}
+NAMES = {"vanish": "Vanish", "particles": "Partículas", "naruto": "Naruto", "goku": "Goku", "itachi": "Itachi"}
 
 
 def parse_args(argv=None):
@@ -29,6 +29,9 @@ def parse_args(argv=None):
     p.add_argument("--height", type=int, default=720)
     p.add_argument("--fps", type=int, default=30)
     p.add_argument("--mode", choices=ORDER, default="vanish")
+    p.add_argument("--goku-hold", type=float, default=None,
+                   help="segundos com os dedos na testa (padrão 1; também muda com + e - no modo Goku)")
+    p.add_argument("--mute", action="store_true", help="sem sons")
     p.add_argument("--no-virtual", action="store_true", help="não abre a câmera virtual do OBS")
     p.add_argument("--debug", action="store_true", help="mostra o que a IA vê e grava em debug/gestos-*.jsonl")
     return p.parse_args(argv)
@@ -78,6 +81,7 @@ def main(argv=None):
     hands = HandDetector(models["hand_landmarker.task"])
     faces = FaceDetector(models["blaze_face_short_range.tflite"])
     smoother, gesture, ctrl = MaskSmoother(), GestureTrigger(), Controller(args.mode)
+    goku_hold = args.goku_hold or ui.load_config().get("goku_hold") or EFFECTS["goku"].HOLD
     vcam = None
     cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL)
 
@@ -100,6 +104,8 @@ def main(argv=None):
     def trigger(now):
         if not ctrl.trigger(now):
             say("Aperte ESPAÇO para capturar o fundo")
+        elif not args.mute:
+            sound.play(getattr(EFFECTS[ctrl.effect], "SOUND", None))
 
     try:
         while True:
@@ -129,7 +135,7 @@ def main(argv=None):
                 mod = EFFECTS[ctrl.effect]
                 found = hands.hands(small, ts)
                 face = faces.forehead(small, ts) if (getattr(mod, "NEEDS_FACE", False) or args.debug) else None
-                fired = gesture.feed(found, now, mod.GESTURE, face=face, hold=getattr(mod, "HOLD", None))
+                fired = gesture.feed(found, now, mod.GESTURE, face=face, hold=goku_hold if ctrl.effect == "goku" else getattr(mod, "HOLD", None))
                 if args.debug:
                     seen = (found, face, describe(found, face))
                     log.write(json.dumps({"t": round(now - started, 2), "efeito": ctrl.effect,
@@ -162,6 +168,10 @@ def main(argv=None):
                 ctrl.reset(now)
             elif key == ord("m"):
                 say(f"Efeito: {NAMES[ctrl.next_effect()]}", 1.5)
+            elif key in (ord("+"), ord("="), ord("-")) and ctrl.effect == "goku":
+                goku_hold = round(min(3.0, max(0.1, goku_hold + (0.1 if key != ord("-") else -0.1))), 1)
+                ui.save_config(goku_hold=goku_hold)
+                say(f"Segurar o gesto: {goku_hold:.1f} s".replace(".", ","), 1.5)
             elif key == ord("f"):
                 fullscreen = not fullscreen
                 cv2.setWindowProperty(WINDOW, cv2.WND_PROP_FULLSCREEN,

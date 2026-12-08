@@ -10,6 +10,7 @@ from ..gesture import fingers_on_forehead
 DURATION = 1.0
 GESTURE = fingers_on_forehead
 NEEDS_FACE = True
+SOUND = "zap"
 HOLD = 1.0  # segundos com os dedos na testa (como no anime: concentrando o ki)
 SQUEEZE_END = 0.55  # até aqui a silhueta vira uma linha
 BEAM_END = 0.75  # até aqui a linha de luz some
