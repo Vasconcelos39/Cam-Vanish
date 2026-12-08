@@ -1,3 +1,4 @@
+"""Desintegração em poeira: o corpo se desfaz da direita pra esquerda e vira grãos levados pelo vento."""
 from functools import lru_cache
 
 import cv2
@@ -8,57 +9,73 @@ from ..gesture import v_sign
 
 GESTURE = v_sign
 
-DURATION = 2.0
-CELL = 10  # tamanho do fragmento em px
-# shortcut: pintar fragmentos custa ~30 ms no pico com pessoa grande em 720p; se travar, desenhar em meia resolução
-SPAN = 0.35  # quanto do t cada fragmento leva pra sumir; start máx (0.65) + SPAN = 1 → nada sobra em t=1
-_PALETTE = np.array([(255, 200, 80), (80, 180, 255), (255, 90, 200)], np.float32)
-_OFF = np.arange(CELL)
-SPAWN = 0.45  # fração das células que viram fragmento (o resto só some)
+DURATION = 2.4
+LIFE = 0.35  # quanto do t cada grão vive depois de se soltar; início máx (0.65) + LIFE = 1 → nada sobra em t=1
+GRAINS = 30000  # candidatos a grão (só viram poeira os que caem em cima da pessoa)
+_ASH = np.array((88, 96, 104), np.float32)  # cinza-cinza (BGR) que a poeira puxa
 
 
 @lru_cache(maxsize=4)
-def _cells(h, w):
+def _erosion(h, w):
+    """Irregularidade da frente de erosão (fixa por resolução)."""
     rng = np.random.default_rng(11)
-    rows, cols = -(-h // CELL), -(-w // CELL)
-    x = (np.arange(cols) * CELL + CELL / 2) / w
-    start = 0.55 * (1 - x)[None, :] + 0.1 * rng.random((rows, cols))  # lado direito sai primeiro
-    speed = rng.uniform(0.6, 1.4, (rows, cols))
-    rise = rng.uniform(-0.02, 0.12, (rows, cols))  # deriva vertical (positivo = sobe)
-    color = _PALETTE[rng.integers(0, len(_PALETTE), (rows, cols))]
-    spawn = rng.random((rows, cols)) < SPAWN
-    return start, speed, rise, color, spawn
+    fine = cv2.resize(rng.random((max(2, h // 6), max(2, w // 6))).astype(np.float32), (w, h),
+                      interpolation=cv2.INTER_CUBIC)
+    coarse = cv2.resize(rng.random((max(2, h // 40), max(2, w // 40))).astype(np.float32), (w, h),
+                        interpolation=cv2.INTER_CUBIC)
+    return 0.1 * np.clip(coarse, 0, 1) + 0.05 * np.clip(fine, 0, 1)
+
+
+def _start(mask):
+    """Quando cada pixel se solta: a frente cruza a largura da pessoa, do lado direito pro esquerdo."""
+    h, w = mask.shape
+    colsum = mask.sum(axis=0)
+    cols = np.flatnonzero(colsum > 0.25 * colsum.max()) if colsum.max() > 0 else []  # corpo, não as beiradas da máscara
+    x0, x1 = (cols[0], cols[-1] + 1) if len(cols) else (0, w)
+    x = np.clip((x1 - np.arange(w, dtype=np.float32)) / max(1, x1 - x0), 0, 1)[None, :]
+    return np.clip(0.5 * x + _erosion(h, w), 0, 0.65)
+
+
+@lru_cache(maxsize=4)
+def _grains(h, w):
+    rng = np.random.default_rng(12)
+    gx = rng.integers(0, w, GRAINS)
+    gy = rng.integers(0, h, GRAINS)
+    return (gx, gy, rng.uniform(0.5, 1.5, GRAINS),  # velocidade do vento
+            rng.uniform(-0.05, 0.25, GRAINS),  # subida
+            rng.uniform(0, 2 * np.pi, GRAINS),  # fase da turbulência
+            rng.integers(2, 4, GRAINS))  # tamanho em px
 
 
 def render(frame, mask, background, t):
     if t <= 0:
         return frame
     h, w = mask.shape
-    start, speed, rise, color, spawn = _cells(h, w)
-    rows, cols = start.shape
-    p = np.clip((t - start) / SPAN, 0, 1)
-    gone = cv2.resize((p > 0).astype(np.float32), (cols * CELL, rows * CELL), interpolation=cv2.INTER_NEAREST)[:h, :w]
+    start = _start(mask)
+    gone = (t >= start).astype(np.float32)
+    gone = cv2.GaussianBlur(gone, (3, 3), 0)  # borda da erosão sem serrilhado
     out = blend(frame, fit_background(background, (h, w)), mask * gone)
 
-    cover = cv2.resize(mask, (cols, rows), interpolation=cv2.INTER_AREA)
-    r, c = np.nonzero((p > 0) & (p < 1) & (cover > 0.8) & spawn)  # só corpo de verdade vira fragmento
-    if not len(r):
+    gx, gy, speed, rise, phase, size = _grains(h, w)
+    age = (t - start[gy, gx]) / LIFE
+    alive = (age > 0) & (age < 1) & (mask[gy, gx] > 0.5)
+    if not alive.any():
         return out
-    # recorta cada célula ativa como um bloco CELL×CELL (borda repetida se o frame não for múltiplo de CELL)
-    padded = np.pad(frame, ((0, rows * CELL - h), (0, cols * CELL - w), (0, 0)), mode="edge")
-    blocks = padded.reshape(rows, CELL, cols, CELL, 3)[r, :, c].astype(np.float32)  # (N, CELL, CELL, 3)
-    pi, v = p[r, c], speed[r, c]
-    k = pi[:, None, None, None]
-    blocks += (color[r, c][:, None, None, :] - blocks) * (0.45 + 0.4 * k)  # cor forte desde o início
-    blocks *= 1.25  # um pouco de brilho
-
-    ease = 1 - (1 - pi) ** 2  # sai rápido e desacelera
-    ys = (r * CELL - ease * h * rise[r, c]).astype(int)
-    xs = (c * CELL + ease * 0.35 * w * v).astype(int)
-    inside = (ys >= 0) & (ys + CELL <= h) & (xs >= 0) & (xs + CELL <= w)  # fragmento que encosta na borda some
-    ys, xs, blocks, k = ys[inside], xs[inside], blocks[inside], k[inside]
-    lin = (ys[:, None, None] + _OFF[None, :, None]) * w + xs[:, None, None] + _OFF[None, None, :]
-    flat = out.reshape(-1, 3)
-    dst = flat[lin].astype(np.float32)
-    flat[lin] = np.clip(dst + (blocks - dst) * (1 - k), 0, 255).astype(np.uint8)
+    gx, gy, speed, rise, phase, size, age = (a[alive] for a in (gx, gy, speed, rise, phase, size, age))
+    ease = 1 - (1 - age) ** 2  # sai rápido e desacelera
+    px = gx + ease * speed * 0.32 * w + np.sin(phase + age * 7) * 0.012 * w
+    py = gy - ease * rise * h + np.cos(phase + age * 5) * 0.01 * h
+    color = frame[gy, gx].astype(np.float32)
+    color += (_ASH - color) * (0.15 + 0.45 * age)[:, None]  # vira cinza enquanto voa
+    alpha = ((1 - age) ** 1.3)[:, None]
+    for dy in range(3):  # grão de 1 a 3 px: desenha os deslocamentos que cabem no tamanho de cada um
+        for dx in range(3):
+            sel = (size > max(dx, dy))
+            x = (px[sel] + dx).astype(int)
+            y = (py[sel] + dy).astype(int)
+            ok = (x >= 0) & (x < w) & (y >= 0) & (y < h)
+            x, y = x[ok], y[ok]
+            dst = out[y, x].astype(np.float32)
+            a = alpha[sel][ok]
+            out[y, x] = (dst + (color[sel][ok] - dst) * a).astype(np.uint8)
     return out
