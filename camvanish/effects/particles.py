@@ -51,6 +51,8 @@ def render(frame, mask, background, t):
     if t <= 0:
         return frame
     h, w = mask.shape
+    if t >= 1:  # sumiu por completo: só o fundo, sem calcular animação
+        return blend(frame, fit_background(background, (h, w)), mask)
     start = _start(mask)
     gone = (t >= start).astype(np.float32)
     gone = cv2.GaussianBlur(gone, (3, 3), 0)  # borda da erosão sem serrilhado

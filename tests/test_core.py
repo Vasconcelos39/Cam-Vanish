@@ -278,3 +278,24 @@ def test_controller_learns_background_away_from_person():
     learned = c._background
     assert learned[5, 5].min() > 95                     # longe da pessoa: acompanhou a câmera
     assert learned[60, 80].max() < 1                    # atrás da pessoa: continua a foto original
+
+
+
+def test_noise_level_measures_camera_grain():
+    from camvanish.compose import noise_level
+    rng = np.random.default_rng(0)
+    clean = np.full((360, 640, 3), 120, np.uint8)
+    noisy = np.clip(clean + rng.normal(0, 6, clean.shape), 0, 255).astype(np.uint8)
+    mask = np.zeros((360, 640), np.float32); mask[100:300, 250:400] = 1
+    assert noise_level(clean, mask) < 1
+    assert 4 < noise_level(noisy, mask) < 9                     # ~6 de verdade
+
+
+def test_add_grain_only_where_background_shows():
+    from camvanish.compose import add_grain
+    bg = np.full((90, 160, 3), 100, np.uint8)
+    mask = np.zeros((90, 160), np.float32); mask[30:60, 60:100] = 1
+    out = add_grain(bg, mask, 6.0, seed=1)
+    assert 4 < out[30:60, 60:100].astype(float).std() < 9        # chiado onde a pessoa estava
+    assert np.array_equal(out[:, :40], bg[:, :40])              # longe: intacto
+    assert add_grain(bg, mask, None, seed=1) is bg              # câmera sem chiado: nada muda

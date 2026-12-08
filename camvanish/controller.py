@@ -1,7 +1,7 @@
 import cv2
 import numpy as np
 
-from .compose import apply_gain, expand_with_difference, exposure_gain, fit_background
+from .compose import add_grain, apply_gain, expand_with_difference, exposure_gain, fit_background, noise_level
 from .effects import EFFECTS, ORDER
 from .state import Phase, VanishState
 
@@ -15,6 +15,8 @@ class Controller:
         self.state = VanishState(EFFECTS[effect].DURATION)
         self._background = None
         self._gain = None
+        self._sigma = None  # chiado da câmera (média móvel)
+        self._frames = 0
 
     @property
     def effect(self):
@@ -72,4 +74,9 @@ class Controller:
         self._gain = exposure_gain(frame, bg, mask, self._gain)
         bg = apply_gain(bg, self._gain)
         mask = expand_with_difference(frame, bg, mask, near=0.25)  # pega braço solto e sombra
+        level = noise_level(frame, mask) if self._frames % 5 == 0 else None  # chiado muda devagar
+        if level is not None:
+            self._sigma = level if self._sigma is None else 0.9 * self._sigma + 0.1 * level
+        self._frames += 1
+        bg = add_grain(bg, mask, self._sigma, self._frames)  # fundo guardado é liso; a câmera tem chiado
         return EFFECTS[self._effect].render(frame, mask, bg, t)
