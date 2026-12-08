@@ -2,7 +2,6 @@ import argparse
 import json
 import time
 import unicodedata
-from pathlib import Path
 
 import cv2
 import numpy as np
@@ -12,6 +11,7 @@ from .effects import EFFECTS, ORDER
 from .gesture import FOREHEAD_RADIUS, GestureTrigger, describe
 from . import ui
 from .output import CameraError, ThreadedCamera, VirtualOutput, list_cameras, open_camera
+from .paths import app_dir, models_dir
 from .picker import choose_camera
 from .vision import FaceDetector, HandDetector, MaskSmoother, Segmenter, ensure_models
 
@@ -73,7 +73,7 @@ def main(argv=None):
         print(e)
         return 1
 
-    models = ensure_models(Path(__file__).resolve().parent.parent / "models")
+    models = ensure_models(models_dir())
     seg = Segmenter(models["selfie_segmenter.tflite"])
     hands = HandDetector(models["hand_landmarker.task"])
     faces = FaceDetector(models["blaze_face_short_range.tflite"])
@@ -87,7 +87,7 @@ def main(argv=None):
     last_ts, fullscreen = 0, False
     started, seen, log = time.monotonic(), None, None
     if args.debug:
-        folder = Path(__file__).resolve().parent.parent / "debug"
+        folder = app_dir() / "debug"
         folder.mkdir(exist_ok=True)
         log_path = folder / time.strftime("gestos-%Y%m%d-%H%M%S.jsonl")
         log = open(log_path, "w", encoding="utf-8")

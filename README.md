@@ -31,7 +31,16 @@ Itachi vem na próxima fase.
 - [Python 3.13](https://www.python.org/downloads/)
 - [OBS Studio](https://obsproject.com/) instalado. É dele a "OBS Virtual Camera". O OBS não precisa estar aberto.
 
-## Como usar
+## Baixar pronto (sem instalar Python)
+
+1. Instale o [OBS Studio](https://obsproject.com/) (é dele a câmera virtual; não precisa deixar aberto).
+2. Baixe o `CamVanish-windows.zip` da [última versão](https://github.com/Vasconcelos39/Cam-Vanish/releases/latest).
+3. Descompacte numa pasta e dê dois cliques em `CamVanish.exe`.
+
+A janela preta que abre junto mostra os avisos do app (qual câmera foi escolhida, erros). Os modelos de IA já
+vêm dentro do zip. Pra gerar o zip de novo a partir do código: `build.bat`.
+
+## Como usar (pelo código)
 
 Dê dois cliques no `rodar.bat`. Na primeira vez ele instala tudo e baixa os modelos de IA (~8 MB).
 
