@@ -30,36 +30,91 @@ def _find_anchor(mask):
     return (x0 + x1) / 2 / w, (y1 + 1) / h, (y1 - y0 + 1) / h, (x1 - x0 + 1) / w
 
 
+_BARK = (38, 82, 135)  # marrom da casca (BGR)
+_BARK_DARK = (24, 52, 92)  # sombra chapada (cel shading)
+_BARK_LIGHT = (70, 125, 188)  # faixa de luz
+_LINE = (18, 32, 52)  # riscos da casca
+_CUT = (150, 198, 232)  # madeira clara do corte
+_RING = (100, 150, 196)
+_OUTLINE = (20, 20, 25)
+
+
 @lru_cache(maxsize=4)
 def _log(hh, ww):
-    """Tronco em pé: (cor BGR float32, alpha float32), com sobra pra girar."""
+    """Tronco estilo anime (contorno preto + sombra em faixas): (cor BGR float32, alpha float32)."""
+    S = 2  # desenha em dobro e reduz no fim: borda lisa
     rng = np.random.default_rng(3)
-    cap = max(2, int(ww * 0.32))  # altura da elipse da tampa
-    H, W = hh + cap, ww
-    x = np.linspace(-1, 1, W, dtype=np.float32)
-    shade = 0.45 + 0.55 * np.sqrt(1 - x ** 2)  # cilindro: claro no meio, escuro nas bordas
-    streaks = cv2.GaussianBlur(rng.random((1, W)).astype(np.float32), (0, 0), 1.2)[0]
-    grain = cv2.resize(rng.random((H // 6 + 1, W // 2 + 1)).astype(np.float32), (W, H))
-    bark = (0.7 + 0.5 * streaks)[None, :] * (0.85 + 0.3 * grain)
-    color = np.array((38, 72, 118), np.float32)[None, None, :] * (shade[None, :] * bark)[..., None]
-    alpha = np.zeros((H, W), np.float32)
-    alpha[cap // 2:] = 1
-    center, axes = (W // 2, cap // 2), (W // 2 - 1, cap // 2)
-    cv2.ellipse(alpha, center, axes, 0, 0, 360, 1.0, -1)
-    top = np.zeros((H, W), np.uint8)
-    cv2.ellipse(top, center, axes, 0, 0, 360, 255, -1)
-    color[top > 0] = (120, 168, 210)  # madeira clara do corte
-    for k in range(1, 5):  # anéis
-        cv2.ellipse(color, center, (axes[0] * k // 5, max(1, axes[1] * k // 5)), 0, 0, 360, (80, 120, 165), 1)
-    cv2.ellipse(color, center, axes, 0, 0, 360, (30, 55, 90), 2)  # casca em volta do corte
-    # inclinação leve, pra não parecer recortado
-    pad = int(0.15 * H)
-    color = cv2.copyMakeBorder(color, 0, 0, pad, pad, cv2.BORDER_CONSTANT)
-    alpha = cv2.copyMakeBorder(alpha, 0, 0, pad, pad, cv2.BORDER_CONSTANT)
-    rot = cv2.getRotationMatrix2D((color.shape[1] / 2, H), 7, 1.0)
-    size = (color.shape[1], H)
-    color = cv2.warpAffine(color, rot, size, flags=cv2.INTER_LINEAR)
-    alpha = cv2.GaussianBlur(cv2.warpAffine(alpha, rot, size, flags=cv2.INTER_LINEAR), (3, 3), 0)
+    W, H = ww * S, hh * S
+    cap = max(4, int(W * 0.34))  # altura da elipse da tampa
+    stub = int(W * 0.42)  # comprimento do toco de galho
+    px, py = stub + 6 * S, 6 * S  # margem pro toco, pro contorno e pra girar
+    CW, CH = W + 2 * px, H + cap + 2 * py
+    left, right, top_y, bot_y = px, px + W, py + cap // 2, py + H
+    cxl = px + W // 2
+    alpha = np.zeros((CH, CW), np.uint8)
+    color = np.zeros((CH, CW, 3), np.uint8)
+
+    def body(img, value):
+        cv2.rectangle(img, (left, top_y), (right, bot_y), value, -1)
+        cv2.ellipse(img, (cxl, bot_y), (W // 2, cap // 2), 0, 0, 180, value, -1)
+        cv2.ellipse(img, (cxl, top_y), (W // 2, cap // 2), 0, 0, 360, value, -1)
+
+    # toco de galho saindo pela direita, um pouco pra cima
+    sy = top_y + int(H * 0.38)
+    stub_poly = np.array([(right - 4 * S, sy - int(W * 0.09)), (right + stub, sy - int(W * 0.2)),
+                          (right + stub, sy - int(W * 0.04)), (right - 4 * S, sy + int(W * 0.09))], np.int32)
+    stub_end = (right + stub, sy - int(W * 0.12))
+    stub_axes = (max(2, int(W * 0.05)), max(3, int(W * 0.085)))
+    for img, v in ((alpha, 255), (color, _BARK)):
+        body(img, v)
+        cv2.fillPoly(img, [stub_poly], v)
+        cv2.ellipse(img, stub_end, stub_axes, 0, 0, 360, v, -1)
+
+    # sombra e luz chapadas (faixas verticais), recortadas pelo formato do tronco
+    bands = np.zeros_like(color)
+    bands[:] = _BARK
+    cv2.rectangle(bands, (0, 0), (left + int(W * 0.3), CH), _BARK_DARK, -1)
+    cv2.rectangle(bands, (left + int(W * 0.62), 0), (left + int(W * 0.74), CH), _BARK_LIGHT, -1)
+    inside = cv2.inRange(color, _BARK, _BARK)  # só o corpo e o toco
+    color[inside > 0] = bands[inside > 0]
+
+    # riscos da casca: traços ondulados verticais
+    for _ in range(9):
+        x = left + int(rng.uniform(0.08, 0.92) * W)
+        y0 = top_y + cap // 2 + int(rng.uniform(0.02, 0.5) * H)
+        y1 = min(bot_y - S, y0 + int(rng.uniform(0.15, 0.4) * H))
+        ys = np.linspace(y0, y1, 8)
+        xs = x + np.sin(np.linspace(0, rng.uniform(2, 5), 8)) * W * 0.02
+        cv2.polylines(color, [np.stack([xs, ys], 1).astype(np.int32)], False, _LINE, 2 * S, cv2.LINE_AA)
+
+    # nó na madeira
+    knot = (left + int(W * 0.38), top_y + int(H * 0.6))
+    cv2.ellipse(color, knot, (int(W * 0.08), int(W * 0.06)), 0, 0, 360, _LINE, -1)
+    cv2.ellipse(color, knot, (int(W * 0.045), int(W * 0.03)), 0, 0, 360, _BARK_DARK, -1)
+
+    # tampa cortada: aro de casca, madeira clara, anéis e miolo
+    cv2.ellipse(color, (cxl, top_y), (W // 2, cap // 2), 0, 0, 360, _BARK_DARK, -1)
+    cv2.ellipse(color, (cxl, top_y), (int(W * 0.44), int(cap * 0.42)), 0, 0, 360, _CUT, -1)
+    for k in (0.32, 0.2, 0.09):
+        cv2.ellipse(color, (cxl, top_y), (int(W * k), max(1, int(cap * k * 0.95))), 0, 0, 360, _RING, S, cv2.LINE_AA)
+    cv2.ellipse(color, stub_end, stub_axes, 0, 0, 360, _CUT, -1)  # corte do toco
+    cv2.ellipse(color, stub_end, (stub_axes[0] // 2, stub_axes[1] // 2), 0, 0, 360, _RING, S)
+
+    # contorno preto de anime: em volta de tudo + linha da tampa
+    contours, _ = cv2.findContours(alpha, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    cv2.drawContours(color, contours, -1, _OUTLINE, 3 * S, cv2.LINE_AA)
+    cv2.drawContours(alpha, contours, -1, 255, 3 * S, cv2.LINE_AA)
+    cv2.ellipse(color, (cxl, top_y), (W // 2, cap // 2), 0, 0, 360, _OUTLINE, 2 * S, cv2.LINE_AA)
+    cv2.ellipse(color, (cxl, top_y), (int(W * 0.44), int(cap * 0.42)), 0, 0, 360, _OUTLINE, S, cv2.LINE_AA)
+    cv2.ellipse(color, stub_end, stub_axes, 0, 0, 360, _OUTLINE, S, cv2.LINE_AA)
+
+    # leve inclinação e redução pro tamanho final
+    rot = cv2.getRotationMatrix2D((CW / 2, bot_y), 8, 1.0)
+    color = cv2.warpAffine(color, rot, (CW, CH), flags=cv2.INTER_LINEAR)
+    alpha = cv2.warpAffine(alpha, rot, (CW, CH), flags=cv2.INTER_LINEAR)
+    size = (CW // S, CH // S)
+    color = cv2.resize(color, size, interpolation=cv2.INTER_AREA).astype(np.float32)
+    alpha = cv2.resize(alpha, size, interpolation=cv2.INTER_AREA).astype(np.float32) / 255
     return color, alpha
 
 
@@ -144,7 +199,7 @@ def render(frame, mask, background, t):
     k = float(np.clip((t - SWAP_START) / (SWAP_END - SWAP_START), 0, 1))
     k = k * k * (3 - 2 * k)  # suaviza o começo e o fim da troca
     lh = int(min(0.85 * h, max(0.3 * h, 0.7 * bh)))
-    lw = max(8, int(lh * 0.42))
+    lw = max(8, int(lh * 0.5))
     base = min(h, bottom + 0.02 * h)
     out = frame.copy() if k <= 0 else blend(frame, fit_background(background, (h, w)), mask * k)
     if k > 0:
