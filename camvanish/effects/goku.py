@@ -7,6 +7,8 @@ import numpy as np
 from ..compose import blend, fit_background
 from ..gesture import fingers_on_forehead
 
+NAME = "Goku"
+HINT = "Indicador e médio colados na testa"
 DURATION = 1.0
 GESTURE = fingers_on_forehead
 NEEDS_FACE = True

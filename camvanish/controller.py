@@ -7,6 +7,9 @@ from .state import Phase, VanishState
 
 LEARN_RATE = 0.03  # quanto do frame atual entra no fundo guardado por frame (~2-3 s pra acompanhar a câmera)
 KEEP_OUT = 0.15  # raio (fração da largura) em volta da pessoa que não é aprendido
+TRACK_EVERY = 6  # a cada quantos frames confere se a câmera foi mexida
+SCENE_DIFF = 0.55  # fração da área livre muito diferente do fundo = cenário mudou (outra sala, câmera virada)
+SCENE_CHECKS = 10  # ...por ~2 s seguidos
 
 
 class Controller:
@@ -17,6 +20,9 @@ class Controller:
         self._gain = None
         self._sigma = None  # chiado da câmera (média móvel)
         self._frames = 0
+        self._ticks = 0
+        self.scene_changed = False  # o app pede pra capturar o fundo de novo
+        self._diff_checks = 0
 
     @property
     def effect(self):
@@ -29,6 +35,8 @@ class Controller:
     def set_background(self, img):
         self._background = img.astype(np.float32)
         self._gain = None
+        self.scene_changed = False
+        self._diff_checks = 0
         for mod in EFFECTS.values():
             if hasattr(mod, "prepare"):
                 mod.prepare(img.shape)  # texturas prontas antes do primeiro gesto (sem engasgo)
@@ -44,6 +52,38 @@ class Controller:
         near = cv2.dilate(person, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
         free = cv2.resize(1 - near, (w, h), interpolation=cv2.INTER_NEAREST)
         cv2.accumulateWeighted(frame, self._background, LEARN_RATE, mask=free)
+
+    def _track(self, frame, mask):
+        """Câmera mexida um pouco: desloca o fundo guardado junto (inclusive atrás de você).
+        Cenário bem diferente (outra sala): marca scene_changed pro app pedir uma captura nova."""
+        h, w = mask.shape
+        if self._background.shape[:2] != (h, w):
+            return
+        sw, sh = max(8, w // 4), max(8, h // 4)
+        small = lambda img: cv2.resize(img, (sw, sh), interpolation=cv2.INTER_AREA).astype(np.float32)
+        person = small(mask) > 0.2
+        free = ~cv2.dilate(person.astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool)
+        if free.mean() < 0.2:
+            return  # você ocupa a tela quase toda: não dá pra comparar
+        now = small(frame)
+        now *= small(self._background)[free].mean(axis=0) / np.maximum(1.0, now[free].mean(axis=0))  # ignora luz geral
+        # 1) câmera deslocou? (a imagem inteira entra: tapar você puxaria a conta pra "não mexeu")
+        gray = lambda img: cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+        win = cv2.createHanningWindow((sw, sh), cv2.CV_32F)
+        (dx, dy), response = cv2.phaseCorrelate(gray(small(self._background)), gray(now), win)
+        if response > 0.15 and 0.3 < abs(dx) + abs(dy) < sw * 0.15:  # deslocou de verdade, e pouco
+            move = np.float32([[1, 0, dx * w / sw], [0, 1, dy * h / sh]])
+            self._background = cv2.warpAffine(self._background, move, (w, h), borderMode=cv2.BORDER_REPLICATE)
+        # 2) mesmo alinhado, a sala é outra?
+        different = (np.abs(now - small(self._background)).max(axis=2)[free] > 50).mean() > SCENE_DIFF
+        self._diff_checks = self._diff_checks + 1 if different else 0
+        self.scene_changed = self._diff_checks >= SCENE_CHECKS  # tem que durar: luz acendendo passa sozinha
+
+    def set_effect(self, name):
+        if self.state.phase is Phase.VISIBLE and name in EFFECTS:
+            self._effect = name
+            self.state.duration = EFFECTS[name].DURATION
+        return self._effect
 
     def next_effect(self):
         if self.state.phase is Phase.VISIBLE:
@@ -70,7 +110,11 @@ class Controller:
         phase, t = self.state.update(now)
         if not self.has_background:
             return frame
-        self._learn(frame, mask)
+        self._ticks += 1
+        if self._ticks % TRACK_EVERY == 0:
+            self._track(frame, mask)
+        if not self._diff_checks:  # cenário muito diferente: não mistura a sala nova no fundo antigo
+            self._learn(frame, mask)
         if phase is Phase.VISIBLE:
             return frame
         bg = self._background.astype(np.uint8)

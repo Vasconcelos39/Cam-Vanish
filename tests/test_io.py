@@ -38,12 +38,12 @@ def test_main_returns_1_on_camera_error(monkeypatch, capsys):
     def fail(*a):
         raise CameraError("sem webcam")
     monkeypatch.setattr(app, "open_camera", fail)
-    assert app.main(["--no-virtual", "--camera", "0"]) == 1 and "sem webcam" in capsys.readouterr().out
+    assert app.main(["--no-virtual", "--camera", "0", "--mode", "vanish"]) == 1 and "sem webcam" in capsys.readouterr().out
 
 
 def test_parse_args_defaults():
     a = app.parse_args([])
-    assert (a.camera, a.width, a.height, a.fps, a.mode, a.no_virtual, a.debug) == (None, 1280, 720, 30, "vanish", False, False)
+    assert (a.camera, a.width, a.height, a.fps, a.mode, a.no_virtual, a.debug) == (None, 1280, 720, 30, None, False, False)
 
 
 def test_smoother_range_and_shape_reset():
@@ -137,3 +137,25 @@ def test_describe_reports_finger_measures():
     info = describe([make_hand(1, 1, 0, 0, spread=False)], (0.5, 0.3, 0.2))
     assert info["maos"] == 1 and info["m0"]["indicador"] > 1.1 and info["m0"]["abertura"] < 1.2
     assert describe([], None) == {"maos": 0, "testa": None}
+
+
+def test_update_version_compare():
+    from camvanish.update import newer
+    assert newer("v0.7.0", "0.6.0") and newer("v0.6.1", "0.6.0") and newer("v1.0.0", "0.9.9")
+    assert not newer("v0.6.0", "0.6.0") and not newer("v0.5.9", "0.6.0") and not newer("lixo", "0.6.0")
+
+
+def test_overlays_draw_without_crashing():
+    from camvanish import overlay
+    from camvanish.effects import EFFECTS, ORDER
+    img = np.zeros((360, 640, 3), np.uint8)
+    overlay.gesture_ring(img, (0.5, 0.5), 0.6)
+    overlay.status_dot(img, True)
+    overlay.help_panel(img, [(k, EFFECTS[k].NAME, EFFECTS[k].HINT) for k in ORDER], "goku", app.KEYS)
+    assert img.any()
+    assert overlay.hands_center([]) is None and overlay.hands_center([[(0.2, 0.4), (0.4, 0.6)]]) == pytest.approx((0.3, 0.5))
+
+
+def test_effect_picker_lines_fit():
+    import camvanish.picker as picker
+    assert all(len(line) <= 34 for line in picker._wrap("Encoste as duas mãos na frente do peito e espere"))

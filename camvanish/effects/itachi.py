@@ -12,6 +12,8 @@ import numpy as np
 from ..compose import blend, fit_background
 from ..gesture import hands_on_chest
 
+NAME = "Itachi"
+HINT = "Encoste as duas mãos na frente do peito"
 DURATION = 3.5
 GESTURE = hands_on_chest
 NEEDS_FACE = True  # o rosto diz onde fica o peito
