@@ -5,7 +5,7 @@ import pytest
 
 import camvanish.app as app
 from camvanish.output import CameraError, VirtualOutput, open_camera
-from camvanish.vision import MODELS, HandDetector, MaskSmoother, Segmenter, ensure_models
+from camvanish.vision import MODELS, FaceDetector, HandDetector, MaskSmoother, Segmenter, ensure_models
 
 
 def test_virtual_output_falls_back_when_obs_missing(capsys):
@@ -87,7 +87,9 @@ def test_models_run_on_blank_frame():  # baixa os modelos de verdade na 1ª vez
     m = seg.mask(f, 1)
     assert m.shape == (240, 320) and m.mean() < 0.5  # frame preto: quase nada de "pessoa"
     assert hd.hands(f, 1) == []
-    seg.close(); hd.close()
+    fd = FaceDetector(paths["blaze_face_short_range.tflite"])
+    assert fd.forehead(f, 1) is None                    # frame preto: sem rosto
+    seg.close(); hd.close(); fd.close()
 
 
 def test_list_cameras_hides_our_own_virtual_output():

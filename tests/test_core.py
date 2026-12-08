@@ -45,7 +45,7 @@ def test_reset_mid_vanish_returns_from_current_t():
 
 
 # ---------- effects ----------
-@pytest.mark.parametrize("name", ["vanish", "particles"])  # naruto deixa um tronco: testes próprios
+@pytest.mark.parametrize("name", ["vanish", "particles", "goku"])  # naruto deixa um tronco: testes próprios
 def test_effect_t0_untouched_t1_background(name, scene):
     frame, mask, bg = scene
     render = EFFECTS[name].render
@@ -109,12 +109,12 @@ def test_v_sign_variants():
 
 
 def test_trigger_needs_hold_and_fires_once():
-    g = GestureTrigger(hold_frames=3, cooldown=1.0); v = [make_hand(1, 1, 0, 0)]
+    g = GestureTrigger(hold=0.06, cooldown=1.0); v = [make_hand(1, 1, 0, 0)]
     assert [g.feed(v, i * 0.03) for i in range(6)] == [False, False, True, False, False, False]
 
 
 def test_trigger_any_hand_and_rearm():
-    g = GestureTrigger(hold_frames=1, cooldown=1.0); v = [make_hand(1, 1, 0, 0)]
+    g = GestureTrigger(hold=0.0, cooldown=1.0); v = [make_hand(1, 1, 0, 0)]
     assert g.feed([], 0.0) is False
     assert g.feed([make_hand(0, 0, 0, 0)] + v, 0.1) is True
     g.feed([], 0.5)
@@ -141,6 +141,7 @@ def test_controller_effect_cycle_blocked_while_hidden(scene):
     c = Controller("vanish")
     assert c.next_effect() == "particles" and c.state.duration == 2.0
     assert c.next_effect() == "naruto"
+    assert c.next_effect() == "goku"
     assert c.next_effect() == "vanish"
     c.set_background(scene[2]); c.trigger(0.0); c.phase(10.0)
     assert c.next_effect() == "vanish"
@@ -229,3 +230,37 @@ def test_naruto_smoke_hides_the_swap_and_log_stays_put():
     a = naruto.render(frame, mask, bg, 1.0)
     b = naruto.render(frame2, moved, bg, 1.0)
     assert np.array_equal(a[200:360, 280:360], b[200:360, 280:360])  # tronco não seguiu
+
+
+
+# ---------- goku ----------
+def test_fingers_on_forehead_gesture():
+    from camvanish.gesture import fingers_on_forehead
+    hand = make_hand(1, 1, 0, 0, spread=False)
+    tip = ((hand[8][0] + hand[12][0]) / 2, (hand[8][1] + hand[12][1]) / 2)
+    face_here = (tip[0], tip[1] + 0.02, 0.2)
+    assert fingers_on_forehead([hand], face_here)
+    assert not fingers_on_forehead([hand], None)                        # sem rosto
+    assert not fingers_on_forehead([hand], (0.1, 0.1, 0.2))             # dedos longe da testa
+    assert not fingers_on_forehead([make_hand(1, 1, 0, 0)], face_here)  # V aberto não vale
+
+
+def test_trigger_hold_in_seconds():
+    from camvanish.gesture import fingers_on_forehead
+    hand = make_hand(1, 1, 0, 0, spread=False)
+    tip = ((hand[8][0] + hand[12][0]) / 2, (hand[8][1] + hand[12][1]) / 2)
+    g = GestureTrigger(cooldown=0.0)
+    fired = [g.feed([hand], i * 0.1, fingers_on_forehead, face=(tip[0], tip[1], 0.2), hold=1.0) for i in range(12)]
+    assert fired.index(True) == 10                                      # só depois de 1 s segurando
+
+
+
+def test_goku_squeezes_person_into_light():
+    from camvanish.effects import goku
+    bg = np.full((360, 640, 3), 60, np.uint8); frame = bg.copy()
+    mask = np.zeros((360, 640), np.float32); mask[60:360, 240:400] = 1; frame[mask == 1] = (30, 140, 220)
+    mid = goku.render(frame, mask, bg, goku.SQUEEZE_END * 0.8)
+    assert np.all(mid[200, 245] == 60) or mid[200, 245].max() < 120   # beirada da pessoa: já espremida (fundo/linhas)
+    assert mid[200, 320].min() > 180                                   # centro: virou luz
+    end = goku.render(frame, mask, bg, 1.0)
+    assert np.array_equal(end, np.where(mask[..., None] == 1, bg, frame))  # no fim, só o fundo

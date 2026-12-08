@@ -10,13 +10,13 @@ from .controller import Controller
 from .effects import EFFECTS, ORDER
 from .gesture import GestureTrigger
 from .output import CameraError, ThreadedCamera, VirtualOutput, list_cameras, open_camera
-from .vision import HandDetector, MaskSmoother, Segmenter, ensure_models
+from .vision import FaceDetector, HandDetector, MaskSmoother, Segmenter, ensure_models
 
 WINDOW = "Cam Vanish"
 COUNTDOWN = 3.0
 BG_FRAMES = 10
 ANALYSIS_W = 640
-NAMES = {"vanish": "Vanish", "particles": "Particulas", "naruto": "Naruto"}  # putText não desenha acento
+NAMES = {"vanish": "Vanish", "particles": "Particulas", "naruto": "Naruto", "goku": "Goku"}  # putText não desenha acento
 
 
 def parse_args(argv=None):
@@ -99,6 +99,7 @@ def main(argv=None):
     models = ensure_models(Path(__file__).resolve().parent.parent / "models")
     seg = Segmenter(models["selfie_segmenter.tflite"])
     hands = HandDetector(models["hand_landmarker.task"])
+    faces = FaceDetector(models["blaze_face_short_range.tflite"])
     smoother, gesture, ctrl = MaskSmoother(), GestureTrigger(), Controller(args.mode)
     vcam = None
     cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL)
@@ -140,7 +141,10 @@ def main(argv=None):
                     ctrl.set_background((sum(grabbed) / len(grabbed)).astype(np.uint8))
                     grabbed, countdown_end = [], None
                     say("Fundo capturado! Faca V com os dedos")
-            elif not capturing and gesture.feed(hands.hands(small, ts), now, EFFECTS[ctrl.effect].GESTURE):
+            elif not capturing and gesture.feed(
+                    hands.hands(small, ts), now, EFFECTS[ctrl.effect].GESTURE,
+                    face=faces.forehead(small, ts) if getattr(EFFECTS[ctrl.effect], "NEEDS_FACE", False) else None,
+                    hold=getattr(EFFECTS[ctrl.effect], "HOLD", None)):
                 trigger(now)
 
             out = ctrl.render(frame, mask, now)
@@ -174,6 +178,7 @@ def main(argv=None):
         cap.release()
         seg.close()
         hands.close()
+        faces.close()
         if vcam:
             vcam.close()
         cv2.destroyAllWindows()
