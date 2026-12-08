@@ -43,7 +43,7 @@ def test_main_returns_1_on_camera_error(monkeypatch, capsys):
 
 def test_parse_args_defaults():
     a = app.parse_args([])
-    assert (a.camera, a.width, a.height, a.fps, a.mode, a.no_virtual) == (None, 1280, 720, 30, "vanish", False)
+    assert (a.camera, a.width, a.height, a.fps, a.mode, a.no_virtual, a.debug) == (None, 1280, 720, 30, "vanish", False, False)
 
 
 def test_smoother_range_and_shape_reset():
@@ -89,6 +89,9 @@ def test_models_run_on_blank_frame():  # baixa os modelos de verdade na 1ª vez
     assert hd.hands(f, 1) == []
     fd = FaceDetector(paths["blaze_face_short_range.tflite"])
     assert fd.forehead(f, 1) is None                    # frame preto: sem rosto
+    fd._last, fd._last_ts = (0.5, 0.3, 0.2), 1          # rosto visto há pouco...
+    assert fd.forehead(f, 1000) == (0.5, 0.3, 0.2)      # ...mão tapou: usa a memória
+    assert fd.forehead(f, 3000) is None                 # memória vence depois de 1,5 s
     seg.close(); hd.close(); fd.close()
 
 
@@ -107,3 +110,11 @@ def test_choose_camera_single_usable_skips_window(monkeypatch):
     monkeypatch.setattr(app, "open_camera", fake_open)
     assert app.choose_camera([(1, "Logi"), (2, "Ocupada")]) == 1
     assert app.choose_camera([]) is None
+
+
+def test_describe_reports_finger_measures():
+    from camvanish.gesture import describe
+    from tests.test_core import make_hand
+    info = describe([make_hand(1, 1, 0, 0, spread=False)], (0.5, 0.3, 0.2))
+    assert info["maos"] == 1 and info["m0"]["indicador"] > 1.1 and info["m0"]["abertura"] < 1.2
+    assert describe([], None) == {"maos": 0, "testa": None}

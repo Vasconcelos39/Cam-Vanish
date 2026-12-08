@@ -90,18 +90,25 @@ class FaceDetector:
         self._det = vision.FaceDetector.create_from_options(vision.FaceDetectorOptions(
             base_options=BaseOptions(model_asset_path=str(model)),
             running_mode=vision.RunningMode.VIDEO))
+        self._last, self._last_ts = None, -10**9
+        self.fresh = False  # True se o rosto foi visto neste frame (False = usando a memória)
 
-    def forehead(self, frame_bgr, ts_ms):
-        """(x, y, largura do rosto) da testa, normalizados; None sem rosto."""
+    def forehead(self, frame_bgr, ts_ms, memory_ms=1500):
+        """(x, y, largura do rosto) da testa, normalizados; None sem rosto.
+
+        A mão na testa costuma tapar o rosto: por isso lembra a última testa vista por `memory_ms`.
+        """
         found = self._det.detect_for_video(_mp_image(frame_bgr), ts_ms).detections
+        self.fresh = bool(found)
         if not found:
-            return None
+            return self._last if ts_ms - self._last_ts <= memory_ms else None
         h, w = frame_bgr.shape[:2]
         box = max(found, key=lambda d: d.bounding_box.width).bounding_box
         eyes = max(found, key=lambda d: d.bounding_box.width).keypoints[:2]  # olho direito, olho esquerdo
         ex, ey = (eyes[0].x + eyes[1].x) / 2, (eyes[0].y + eyes[1].y) / 2
         fw = box.width / w
-        return ex, ey - 0.35 * box.height / h, fw  # um pouco acima da linha dos olhos
+        self._last, self._last_ts = (ex, ey - 0.42 * box.height / h, fw), ts_ms  # meio da testa, acima das sobrancelhas
+        return self._last
 
     def close(self):
         self._det.close()

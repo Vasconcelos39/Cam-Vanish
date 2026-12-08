@@ -264,3 +264,16 @@ def test_goku_squeezes_person_into_light():
     assert mid[200, 320].min() > 180                                   # centro: virou luz
     end = goku.render(frame, mask, bg, 1.0)
     assert np.array_equal(end, np.where(mask[..., None] == 1, bg, frame))  # no fim, só o fundo
+
+
+
+def test_controller_learns_background_away_from_person():
+    bg = np.zeros((90, 160, 3), np.uint8)
+    frame = np.full((90, 160, 3), 100, np.uint8)       # câmera clareou depois da captura
+    mask = np.zeros((90, 160), np.float32); mask[20:90, 70:90] = 1
+    c = Controller(); c.set_background(bg)
+    for i in range(150):
+        c.render(frame, mask, 0.0)                      # visível: só aprende
+    learned = c._background
+    assert learned[5, 5].min() > 95                     # longe da pessoa: acompanhou a câmera
+    assert learned[60, 80].max() < 1                    # atrás da pessoa: continua a foto original

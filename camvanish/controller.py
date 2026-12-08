@@ -1,6 +1,12 @@
+import cv2
+import numpy as np
+
 from .compose import apply_gain, expand_with_difference, exposure_gain, fit_background
 from .effects import EFFECTS, ORDER
 from .state import Phase, VanishState
+
+LEARN_RATE = 0.03  # quanto do frame atual entra no fundo guardado por frame (~2-3 s pra acompanhar a câmera)
+KEEP_OUT = 0.15  # raio (fração da largura) em volta da pessoa que não é aprendido
 
 
 class Controller:
@@ -19,8 +25,20 @@ class Controller:
         return self._background is not None
 
     def set_background(self, img):
-        self._background = img
+        self._background = img.astype(np.float32)
         self._gain = None
+
+    def _learn(self, frame, mask):
+        """Atualiza o fundo guardado onde a pessoa não está: acompanha a câmera reajustando luz/cor."""
+        if self._background.shape[:2] != frame.shape[:2]:
+            self._background = fit_background(self._background, frame.shape[:2])
+        h, w = mask.shape
+        sw, sh = max(1, w // 8), max(1, h // 8)
+        person = (cv2.resize(mask, (sw, sh), interpolation=cv2.INTER_AREA) > 0.2).astype(np.uint8)
+        k = max(1, int(sw * KEEP_OUT)) * 2 + 1
+        near = cv2.dilate(person, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
+        free = cv2.resize(1 - near, (w, h), interpolation=cv2.INTER_NEAREST)
+        cv2.accumulateWeighted(frame, self._background, LEARN_RATE, mask=free)
 
     def next_effect(self):
         if self.state.phase is Phase.VISIBLE:
@@ -45,10 +63,13 @@ class Controller:
 
     def render(self, frame, mask, now):
         phase, t = self.state.update(now)
-        if phase is Phase.VISIBLE or not self.has_background:
+        if not self.has_background:
             return frame
-        bg = fit_background(self._background, frame.shape[:2])
+        self._learn(frame, mask)
+        if phase is Phase.VISIBLE:
+            return frame
+        bg = self._background.astype(np.uint8)
         self._gain = exposure_gain(frame, bg, mask, self._gain)
         bg = apply_gain(bg, self._gain)
-        mask = expand_with_difference(frame, bg, mask)
+        mask = expand_with_difference(frame, bg, mask, near=0.25)  # pega braço solto e sombra
         return EFFECTS[self._effect].render(frame, mask, bg, t)

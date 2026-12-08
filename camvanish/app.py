@@ -1,4 +1,5 @@
 import argparse
+import json
 import time
 import unicodedata
 from pathlib import Path
@@ -8,7 +9,7 @@ import numpy as np
 
 from .controller import Controller
 from .effects import EFFECTS, ORDER
-from .gesture import GestureTrigger
+from .gesture import FOREHEAD_RADIUS, GestureTrigger, describe
 from .output import CameraError, ThreadedCamera, VirtualOutput, list_cameras, open_camera
 from .vision import FaceDetector, HandDetector, MaskSmoother, Segmenter, ensure_models
 
@@ -27,6 +28,7 @@ def parse_args(argv=None):
     p.add_argument("--fps", type=int, default=30)
     p.add_argument("--mode", choices=ORDER, default="vanish")
     p.add_argument("--no-virtual", action="store_true", help="não abre a câmera virtual do OBS")
+    p.add_argument("--debug", action="store_true", help="mostra o que a IA vê e grava em debug/gestos-*.jsonl")
     return p.parse_args(argv)
 
 
@@ -82,6 +84,21 @@ def choose_camera(cameras):
         cv2.destroyWindow(win)
 
 
+def _draw_debug(img, found, face, info):
+    """Modo --debug: pontos das mãos, círculo da testa (o raio é a distância que conta) e as medidas."""
+    h, w = img.shape[:2]
+    for hand in found:
+        for x, y in hand:
+            cv2.circle(img, (int(x * w), int(y * h)), 3, (0, 255, 0), -1)
+    if face:
+        cv2.circle(img, (int(face[0] * w), int(face[1] * h)), int(FOREHEAD_RADIUS * face[2] * w), (0, 200, 255), 2)
+    lines = [f"maos: {info['maos']}  testa: {'sim' if face else 'nao'}"]
+    lines += [f"{k}: " + " ".join(f"{n}={v}" for n, v in m.items()) for k, m in info.items() if k in ("m0", "m1")]
+    cv2.rectangle(img, (0, 0), (w, 12 + 24 * len(lines)), (0, 0, 0), -1)
+    for i, line in enumerate(lines):
+        cv2.putText(img, line, (10, 28 + 24 * i), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 1, cv2.LINE_AA)
+
+
 def main(argv=None):
     args = parse_args(argv)
     if args.camera is None:
@@ -108,6 +125,13 @@ def main(argv=None):
     grabbed = []
     msg, msg_end = "Saia da frente da camera", countdown_end
     last_ts, fullscreen = 0, False
+    started, seen, log = time.monotonic(), None, None
+    if args.debug:
+        folder = Path(__file__).resolve().parent.parent / "debug"
+        folder.mkdir(exist_ok=True)
+        log_path = folder / time.strftime("gestos-%Y%m%d-%H%M%S.jsonl")
+        log = open(log_path, "w", encoding="utf-8")
+        print(f"Modo diagnóstico: gravando em {log_path}")
 
     def say(text, secs=2.0):
         nonlocal msg, msg_end
@@ -140,12 +164,18 @@ def main(argv=None):
                 if len(grabbed) >= BG_FRAMES:
                     ctrl.set_background((sum(grabbed) / len(grabbed)).astype(np.uint8))
                     grabbed, countdown_end = [], None
-                    say("Fundo capturado! Faca V com os dedos")
-            elif not capturing and gesture.feed(
-                    hands.hands(small, ts), now, EFFECTS[ctrl.effect].GESTURE,
-                    face=faces.forehead(small, ts) if getattr(EFFECTS[ctrl.effect], "NEEDS_FACE", False) else None,
-                    hold=getattr(EFFECTS[ctrl.effect], "HOLD", None)):
-                trigger(now)
+                    say("Fundo capturado! Faca o gesto do efeito")
+            elif not capturing:
+                mod = EFFECTS[ctrl.effect]
+                found = hands.hands(small, ts)
+                face = faces.forehead(small, ts) if (getattr(mod, "NEEDS_FACE", False) or args.debug) else None
+                fired = gesture.feed(found, now, mod.GESTURE, face=face, hold=getattr(mod, "HOLD", None))
+                if args.debug:
+                    seen = (found, face, describe(found, face))
+                    log.write(json.dumps({"t": round(now - started, 2), "efeito": ctrl.effect,
+                                          "rosto_agora": faces.fresh, "disparou": fired, **seen[2]}) + "\n")
+                if fired:
+                    trigger(now)
 
             out = ctrl.render(frame, mask, now)
             if vcam:
@@ -156,6 +186,8 @@ def main(argv=None):
                 _text(preview, str(int(countdown_end - now) + 1), big=True)
             if now < msg_end:
                 _text(preview, msg)
+            if args.debug and seen:
+                _draw_debug(preview, *seen)
             cv2.imshow(WINDOW, preview)
 
             key = cv2.waitKey(1) & 0xFF
@@ -178,6 +210,8 @@ def main(argv=None):
         cap.release()
         seg.close()
         hands.close()
+        if log:
+            log.close()
         faces.close()
         if vcam:
             vcam.close()
