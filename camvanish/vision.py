@@ -10,6 +10,7 @@ _BASE = "https://storage.googleapis.com/mediapipe-models/"
 MODELS = {
     "selfie_segmenter.tflite": _BASE + "image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite",
     "hand_landmarker.task": _BASE + "hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task",
+    "blaze_face_short_range.tflite": _BASE + "face_detector/blaze_face_short_range/float16/latest/blaze_face_short_range.tflite",
 }
 
 
@@ -79,6 +80,28 @@ class HandDetector:
     def hands(self, frame_bgr, ts_ms):
         res = self._det.detect_for_video(_mp_image(frame_bgr), ts_ms)
         return [[(p.x, p.y) for p in hand] for hand in res.hand_landmarks]
+
+    def close(self):
+        self._det.close()
+
+
+class FaceDetector:
+    def __init__(self, model):
+        self._det = vision.FaceDetector.create_from_options(vision.FaceDetectorOptions(
+            base_options=BaseOptions(model_asset_path=str(model)),
+            running_mode=vision.RunningMode.VIDEO))
+
+    def forehead(self, frame_bgr, ts_ms):
+        """(x, y, largura do rosto) da testa, normalizados; None sem rosto."""
+        found = self._det.detect_for_video(_mp_image(frame_bgr), ts_ms).detections
+        if not found:
+            return None
+        h, w = frame_bgr.shape[:2]
+        box = max(found, key=lambda d: d.bounding_box.width).bounding_box
+        eyes = max(found, key=lambda d: d.bounding_box.width).keypoints[:2]  # olho direito, olho esquerdo
+        ex, ey = (eyes[0].x + eyes[1].x) / 2, (eyes[0].y + eyes[1].y) / 2
+        fw = box.width / w
+        return ex, ey - 0.35 * box.height / h, fw  # um pouco acima da linha dos olhos
 
     def close(self):
         self._det.close()

@@ -15,13 +15,15 @@ O código daqui foi escrito do zero e é livre (MIT).
 | **Vanish** | Você se dissolve de baixo pra cima com um brilho na borda (~3,5 s) |
 | **Partículas** | Você quebra em fragmentos coloridos que voam pra direita (~2 s) |
 | **Naruto** | Nuvem de fumaça e, quando ela some, sobrou um tronco no seu lugar (~2 s) |
+| **Goku** | Teletransporte: você vira luz, é espremido numa coluna brilhante e some entre linhas de velocidade (~1 s) |
 
-Goku e Itachi vêm nas próximas fases.
+Itachi vem na próxima fase.
 
 | Efeito | Gesto |
 |---|---|
 | Vanish, Partículas | **V** com o indicador e o médio afastados |
 | Naruto | **Palmas juntas** na frente do corpo, as duas mãos à vista |
+| Goku | **Indicador e médio colados encostados na testa** por 1 segundo (o rosto precisa aparecer na câmera) |
 
 ## Precisa de
 
@@ -49,7 +51,7 @@ Dê dois cliques no `rodar.bat`. Na primeira vez ele instala tudo e baixa os mod
 | `F` | Tela cheia no preview |
 | `Q` / `ESC` | Sair |
 
-Opções: `rodar.bat --camera 1` (usa a câmera 1 direto, sem a tela de escolha; o número aparece no terminal depois que você escolhe), `--mode particles` ou `--mode naruto`,
+Opções: `rodar.bat --camera 1` (usa a câmera 1 direto, sem a tela de escolha; o número aparece no terminal depois que você escolhe), `--mode particles`, `--mode naruto` ou `--mode goku`,
 `--width 1280 --height 720 --fps 30`, `--no-virtual` (só o preview).
 
 **Dica:** o efeito fica melhor com a câmera parada e luz constante. Se a câmera
