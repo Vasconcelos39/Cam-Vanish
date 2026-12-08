@@ -12,18 +12,20 @@ O código daqui foi escrito do zero e é livre (MIT).
 
 | Efeito | O que acontece |
 |---|---|
-| **Vanish** | Você se dissolve de baixo pra cima com um brilho na borda (~3,5 s) |
-| **Partículas** | Você quebra em fragmentos coloridos que voam pra direita (~2 s) |
+| **Vanish** | Você fica transparente de cima pra baixo, com a imagem ondulando na borda como um manto de invisibilidade (~3 s) |
+| **Partículas** | Você vira poeira que o vento leva pra direita (~2,5 s) |
 | **Naruto** | Nuvem de fumaça e, quando ela some, sobrou um tronco no seu lugar (~2 s) |
 | **Goku** | Teletransporte: você vira luz, é espremido numa coluna brilhante e some entre linhas de velocidade (~1 s) |
+| **Itachi** | Você se desfaz em corvos, a sala fica vermelha como tinta e o Sharingan aparece no alto. Na volta, os corvos remontam você (~3,5 s) |
 
-Itachi vem na próxima fase.
+Naruto, Goku e Itachi têm som (`--mute` desliga).
 
 | Efeito | Gesto |
 |---|---|
 | Vanish, Partículas | **V** com o indicador e o médio afastados |
 | Naruto | **Palmas juntas** na frente do corpo, as duas mãos à vista |
-| Goku | **Indicador e médio colados encostados na testa** por 1 segundo (o rosto precisa aparecer na câmera) |
+| Goku | **Indicador e médio colados encostados na testa** por 1 segundo (o rosto precisa aparecer na câmera; `+` e `-` mudam esse tempo) |
+| Itachi | **As duas mãos se encostando na frente do peito**, abaixo do queixo |
 
 ## Precisa de
 
@@ -58,10 +60,12 @@ Dê dois cliques no `rodar.bat`. Na primeira vez ele instala tudo e baixa os mod
 | `V` | Sumir/voltar sem gesto (qualquer efeito) |
 | `R` | Reaparecer |
 | `M` | Trocar efeito |
+| `+` / `-` | No Goku: tempo segurando o gesto (fica salvo) |
 | `F` | Tela cheia no preview |
 | `Q` / `ESC` | Sair |
 
-Opções: `rodar.bat --camera 1` (usa a câmera 1 direto, sem a tela de escolha; o número aparece no terminal depois que você escolhe), `--mode particles`, `--mode naruto` ou `--mode goku`,
+Opções: `rodar.bat --camera 1` (usa a câmera 1 direto, sem a tela de escolha; o número aparece no terminal depois que você escolhe), `--mode particles`, `--mode naruto`, `--mode goku` ou `--mode itachi`,
+`--goku-hold 0.5` (segundos segurando o gesto do Goku), `--mute` (sem som),
 `--width 1280 --height 720 --fps 30`, `--no-virtual` (só o preview), `--debug` (mostra no preview
 os pontos da mão, a área da testa e as medidas de cada dedo, e grava tudo em `debug/gestos-*.jsonl`;
 use quando um gesto não disparar).

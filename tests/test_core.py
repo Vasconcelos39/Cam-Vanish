@@ -143,6 +143,7 @@ def test_controller_effect_cycle_blocked_while_hidden(scene):
     assert c.next_effect() == "particles" and c.state.duration == EFFECTS["particles"].DURATION
     assert c.next_effect() == "naruto"
     assert c.next_effect() == "goku"
+    assert c.next_effect() == "itachi"
     assert c.next_effect() == "vanish"
     c.set_background(scene[2]); c.trigger(0.0); c.phase(10.0)
     assert c.next_effect() == "vanish"
@@ -299,3 +300,50 @@ def test_add_grain_only_where_background_shows():
     assert 4 < out[30:60, 60:100].astype(float).std() < 9        # chiado onde a pessoa estava
     assert np.array_equal(out[:, :40], bg[:, :40])              # longe: intacto
     assert add_grain(bg, mask, None, seed=1) is bg              # câmera sem chiado: nada muda
+
+
+# ---------- itachi ----------
+def test_hands_on_chest_gesture():
+    from camvanish.gesture import hands_on_chest
+    hand = make_hand(1, 1, 1, 1)
+    face = (0.5, 0.2, 0.1)
+    assert hands_on_chest([hand, _shift(hand, 0.02)], face)            # mãos se tocando abaixo do queixo
+    assert not hands_on_chest([hand, _shift(hand, 0.5)], face)         # mãos longe
+    assert not hands_on_chest([hand, _shift(hand, 0.02)], (0.5, 0.6, 0.1))  # na altura do rosto
+    assert not hands_on_chest([hand, _shift(hand, 0.02)], (0.1, 0.2, 0.1))  # longe do meio do corpo
+    assert not hands_on_chest([hand])
+
+
+def _itachi_scene():
+    frame = np.full((180, 320, 3), 200, np.uint8); bg = np.full_like(frame, 120)
+    mask = np.zeros((180, 320), np.float32); mask[30:170, 120:200] = 1
+    return frame, mask, bg
+
+
+def test_itachi_room_turns_red_and_person_is_gone():
+    from camvanish.effects import itachi
+    frame, mask, bg = _itachi_scene()
+    itachi.start()
+    assert np.array_equal(itachi.render(frame, mask, bg, 0.0), frame)
+    out = itachi.render(frame, mask, bg, 1.0).astype(int)
+    b, g, r = out[..., 0], out[..., 1], out[..., 2]
+    assert (r > b + 40).mean() > 0.95                                   # sala toda tingida de vermelho
+    assert np.abs(out[mask == 1] - out[mask == 0][:1]).max() < 120     # onde a pessoa estava: só sala
+
+
+def test_itachi_crows_fly_and_return_is_the_same_film():
+    from camvanish.effects import itachi
+    frame, mask, bg = _itachi_scene()
+    itachi.start()
+    mid = itachi.render(frame, mask, bg, 0.4)
+    assert ((mid.max(axis=2) < 40)).sum() > 200                         # corvos pretos no meio do efeito
+    assert np.array_equal(itachi.render(frame, mask, bg, 0.4), mid)     # volta (t descendo) passa pelos mesmos quadros
+
+
+def test_sounds_are_generated():
+    from camvanish import sound
+    import wave as wv
+    for name in ("poof", "zap", "flutter"):
+        with wv.open(sound._file(name)) as f:
+            assert f.getnframes() > sound.RATE // 4
+    sound.play(None)  # sem som: não faz nada

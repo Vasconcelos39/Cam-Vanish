@@ -9,6 +9,7 @@ from ..gesture import palms_together
 
 DURATION = 2.0
 GESTURE = palms_together
+SOUND = "poof"
 SWAP_START, SWAP_END = 0.22, 0.44  # pessoa vira tronco aos poucos, no auge da fumaça
 SWAP = (SWAP_START + SWAP_END) / 2
 PUFFS = 70
